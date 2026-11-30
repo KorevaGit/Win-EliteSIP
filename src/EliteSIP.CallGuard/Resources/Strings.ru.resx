@@ -56,4 +56,7 @@
   <data name="RefusalSynthetic" xml:space="preserve">
     <value>Нажатие не принято</value>
   </data>
+  <data name="RefusalTrackingUnavailable" xml:space="preserve">
+    <value>Ответ заблокирован: мышь не проверена</value>
+  </data>
 </root>

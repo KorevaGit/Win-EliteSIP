@@ -16,20 +16,21 @@ namespace EliteSIP.CallGuard;
 ///
 /// <param name="Target">По какой цели нажали.</param>
 ///
-/// <param name="IsSynthetic">
-/// Признак программного происхождения события. В Windows берётся из
-/// <c>LLMHF_INJECTED</c> низкоуровневого хука мыши — клик от <c>SendInput</c>
-/// виден явно. Драйверный кликер его не ставит, поэтому сам по себе признак
-/// ничего не доказывает; ценность у него не как у барьера, а как у показателя:
-/// у честного оператора он не встречается никогда.
-/// </param>
+/// <param name="Source">Результат платформенной проверки источника ввода.</param>
 ///
 /// <param name="At">
 /// Когда нажали, по тем же часам, что и показ окна. Время приходит снаружи,
 /// чтобы «нажал через 210 мс без движения курсора» проверялось тестом, а не
 /// секундомером и мышью.
 /// </param>
-public readonly record struct CallGuardAttempt(char Target, bool IsSynthetic, TimeSpan At);
+public readonly record struct CallGuardAttempt(char Target, GuardInputSource Source, TimeSpan At);
+
+public enum GuardInputSource
+{
+    Unavailable,
+    Mouse,
+    Synthetic,
+}
 
 /// <summary>Почему попытка не принята.</summary>
 public enum CallGuardRejection
@@ -42,6 +43,8 @@ public enum CallGuardRejection
 
     /// <summary>Событие с признаком программного происхождения.</summary>
     Synthetic,
+
+    TrackingUnavailable,
 }
 
 public static class CallGuardRejections
@@ -57,6 +60,7 @@ public static class CallGuardRejections
     {
         CallGuardRejection.WrongTarget => PackageStrings.Get("RefusalWrongTarget"),
         CallGuardRejection.NoCursorMovement => PackageStrings.Get("RefusalNoCursorMovement"),
+        CallGuardRejection.TrackingUnavailable => PackageStrings.Get("RefusalTrackingUnavailable"),
         _ => PackageStrings.Get("RefusalSynthetic"),
     };
 
@@ -66,17 +70,17 @@ public static class CallGuardRejections
     {
         CallGuardRejection.WrongTarget => "нажата не та цель",
         CallGuardRejection.NoCursorMovement => "нажатие без движения курсора",
+        CallGuardRejection.TrackingUnavailable => "источник ввода не проверен",
         _ => "нажатие с признаком синтетического события",
     };
 
     /// <summary>Стоит ли считать это признаком автоматизации, а не промахом человека.</summary>
     ///
     /// <remarks>
-    /// Не та кнопка — обычная человеческая ошибка. Остальные две без участия
-    /// программы не получаются.
+    /// Ошибка выбора цели и сбой слежения сами по себе не говорят об автоматизации.
     /// </remarks>
     public static bool SuggestsAutomation(this CallGuardRejection reason)
-        => reason is not CallGuardRejection.WrongTarget;
+        => reason is CallGuardRejection.Synthetic or CallGuardRejection.NoCursorMovement;
 }
 
 /// <summary>Решение по одной попытке: принято или отклонено и почему.</summary>

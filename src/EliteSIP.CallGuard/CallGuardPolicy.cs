@@ -107,18 +107,6 @@ public sealed record CallGuardPolicy
     /// <summary>Сколько отдельных перемещений должно случиться. Одно — это прыжок.</summary>
     public int RequiredCursorSamples { get; init; } = 3;
 
-    /// <summary>Отклонять нажатия с признаком программного происхождения.</summary>
-    ///
-    /// <remarks>
-    /// В Windows признак честнее, чем был на macOS: низкоуровневый хук мыши
-    /// отдаёт <c>LLMHF_INJECTED</c>, то есть клик от <c>SendInput</c> виден
-    /// явно. Подделать его всё же можно — драйвером, — поэтому по умолчанию это
-    /// не барьер, а сигнал в телеметрию: у честного оператора он не встречается
-    /// никогда. Включённое отклонение ловит простые кликеры, но может задеть
-    /// оператора со средствами доступности.
-    /// </remarks>
-    public bool RejectsSyntheticEvents { get; init; }
-
     /// <summary>Приведение к работоспособному виду.</summary>
     ///
     /// <remarks>
@@ -174,6 +162,5 @@ public sealed record CallGuardPolicy
         TunesLivenessByHand = true,
         RequiredCursorTravel = 0,
         RequiredCursorSamples = 0,
-        RejectsSyntheticEvents = false,
     };
 }

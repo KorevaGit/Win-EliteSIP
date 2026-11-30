@@ -21,6 +21,8 @@ public sealed class CallGuardSession
 
     private double _cursorTravel;
     private int _cursorSamples;
+    private double _discardedTravel;
+    private int _discardedSamples;
     private int? _reactionMilliseconds;
 
     public CallGuardSession(CallGuardPolicy policy, TimeSpan presentedAt, Random generator)
@@ -56,7 +58,8 @@ public sealed class CallGuardSession
     public bool HasEnoughCursorMovement
         => !Policy.IsEnabled
             || !Policy.RequiresCursorMovement
-            || (_cursorTravel >= Policy.RequiredCursorTravel && _cursorSamples >= Policy.RequiredCursorSamples);
+            || (_cursorTravel - _discardedTravel >= Policy.RequiredCursorTravel
+                && _cursorSamples - _discardedSamples >= Policy.RequiredCursorSamples);
 
     /// <summary>Отмечает перемещение курсора внутри окна.</summary>
     ///
@@ -85,12 +88,14 @@ public sealed class CallGuardSession
         _cursorSamples++;
     }
 
+    // Never bridge a gap caused by filtered or out-of-window movement.
+    public void BreakCursorPath() => _lastCursorPoint = null;
+
     /// <summary>Разбирает попытку принять вызов.</summary>
     ///
     /// <remarks>
-    /// Порядок проверок не случаен и идёт от самого дешёвого обхода к самому
-    /// дорогому: сначала поиск по шаблону изображения, потом отсутствие живой
-    /// руки. Так в телеметрии видно, на каком именно слое остановился нарушитель.
+    /// Сначала проверяется источник ввода: ни верная цифра, ни достаточный
+    /// путь курсора не заменяют подтверждённое нажатие мышью.
     ///
     /// Проверки «нажали слишком рано» здесь больше нет: кнопка активна с первого
     /// кадра, а ровное время реакции — работа статистики в панели, для которой в
@@ -106,14 +111,19 @@ public sealed class CallGuardSession
             return CallGuardVerdict.Accepted;
         }
 
+        if (attempt.Source != GuardInputSource.Mouse)
+        {
+            // Keep totals for diagnostics, but never credit an untrusted path to a retry.
+            _discardedTravel = _cursorTravel;
+            _discardedSamples = _cursorSamples;
+            _lastCursorPoint = null;
+            return Reject(attempt.Source == GuardInputSource.Synthetic
+                ? CallGuardRejection.Synthetic : CallGuardRejection.TrackingUnavailable);
+        }
+
         if (Challenge.HasChoice && attempt.Target != Challenge.Answer)
         {
             return Reject(CallGuardRejection.WrongTarget);
-        }
-
-        if (Policy.RejectsSyntheticEvents && attempt.IsSynthetic)
-        {
-            return Reject(CallGuardRejection.Synthetic);
         }
 
         // Единственный путь приёма — мышь, поэтому движение курсора требуется
@@ -122,14 +132,6 @@ public sealed class CallGuardSession
         if (!HasEnoughCursorMovement)
         {
             return Reject(CallGuardRejection.NoCursorMovement);
-        }
-
-        // Синтетическое нажатие, которое мы решили не отклонять, всё равно
-        // должно оказаться в отчёте: иначе слой обнаружения из документа
-        // останется без данных, ради которых он и задуман.
-        if (attempt.IsSynthetic)
-        {
-            Count(CallGuardRejection.Synthetic);
         }
 
         Accept(attempt);

@@ -26,11 +26,11 @@ public sealed class IncomingCallViewModel : Observable
     private string? _withdrawn;
     private bool _numberCopied;
 
-    public IncomingCallViewModel(
+    internal IncomingCallViewModel(
         IncomingCallSubject subject,
         CallGuardChallenge challenge,
         bool isGuarded,
-        Action<char> attempt,
+        Action<char, ButtonGesture?> attempt,
         Action decline)
     {
         ArgumentNullException.ThrowIfNull(subject);
@@ -42,13 +42,7 @@ public sealed class IncomingCallViewModel : Observable
         HasChoice = challenge.HasChoice;
         IsGuarded = isGuarded;
 
-        AttemptCommand = new RelayCommand(parameter =>
-        {
-            if (parameter is string digit && digit.Length == 1)
-            {
-                attempt(digit[0]);
-            }
-        });
+        Attempt = attempt;
 
         DeclineCommand = new RelayCommand(_ => decline());
     }
@@ -144,7 +138,7 @@ public sealed class IncomingCallViewModel : Observable
 
     public bool IsRefused => _refusal is not null;
 
-    public ICommand AttemptCommand { get; }
+    internal Action<char, ButtonGesture?> Attempt { get; }
 
     public ICommand DeclineCommand { get; }
 }

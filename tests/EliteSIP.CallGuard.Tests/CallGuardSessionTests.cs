@@ -38,7 +38,7 @@ public sealed class CallGuardSessionTests
         bool isSynthetic = false)
         => new(
             target ?? session.Challenge.Answer,
-            isSynthetic,
+            isSynthetic ? GuardInputSource.Synthetic : GuardInputSource.Mouse,
             Start + TimeSpan.FromMilliseconds(milliseconds));
 
     // MARK: задание
@@ -243,36 +243,40 @@ public sealed class CallGuardSessionTests
     }
 
     [Fact]
-    public void СинтетическоеНажатиеПоУмолчаниюПроходитНоОстаётсяВОтчёте()
+    public void СинтетическоеНажатиеНеПринимаетЗвонокАЖиваяПопыткаПослеНегоПринимает()
     {
         var session = Session();
         MoveCursorLikeHuman(session);
 
         var verdict = session.Evaluate(MouseAttempt(session, 2000, isSynthetic: true));
 
-        // Признак подделывается драйвером, поэтому он не барьер. Но у честного
-        // оператора он не встречается никогда — значит место ему в телеметрии.
-        Assert.True(verdict.IsAccepted);
+        Assert.Equal(CallGuardRejection.Synthetic, verdict.Rejection);
+        Assert.Null(session.Report.ReactionMilliseconds);
+        Assert.False(session.HasEnoughCursorMovement);
+        MoveCursorLikeHuman(session);
+        Assert.True(session.Evaluate(MouseAttempt(session, 3500)).IsAccepted);
+        Assert.Equal(3500, session.Report.ReactionMilliseconds);
+        Assert.Equal(1, session.Report.RejectedAttempts);
         Assert.Equal(1, session.Report.Rejections[CallGuardRejection.Synthetic]);
         Assert.True(session.Report.LooksAutomated);
     }
 
     [Fact]
-    public void СоВключённымОтсевомСинтетическоеНажатиеНеПроходит()
+    public void СбойСлеженияНеСчитаетсяАвтоматизациейИНеРазрешаетОтвет()
     {
-        var session = Session(new CallGuardPolicy { RejectsSyntheticEvents = true });
-        MoveCursorLikeHuman(session);
-
-        var verdict = session.Evaluate(MouseAttempt(session, 2000, isSynthetic: true));
-
-        Assert.Equal(CallGuardRejection.Synthetic, verdict.Rejection);
+        var session = Session(new CallGuardPolicy { RequiresCursorMovement = false });
+        var verdict = session.Evaluate(new(session.Challenge.Answer, GuardInputSource.Unavailable, Start));
+        Assert.Equal(CallGuardRejection.TrackingUnavailable, verdict.Rejection);
+        Assert.False(session.Report.LooksAutomated);
+        Assert.Equal(1, session.Report.RejectedAttempts);
+        Assert.Null(session.Report.ReactionMilliseconds);
     }
 
     [Fact]
     public void ВыключеннаяЗащитаПринимаетДажеМгновенныйСинтетическийКлик()
     {
         var session = Session(CallGuardPolicy.Disabled);
-        var attempt = new CallGuardAttempt('1', IsSynthetic: true, At: Start);
+        var attempt = new CallGuardAttempt('1', GuardInputSource.Synthetic, Start);
 
         Assert.True(session.Evaluate(attempt).IsAccepted);
 

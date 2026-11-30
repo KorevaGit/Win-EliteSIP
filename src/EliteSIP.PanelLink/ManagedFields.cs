@@ -178,6 +178,7 @@ public sealed record ManagedFields
 
         public int? RequiredCursorSamples { get; init; }
 
+        // Legacy wire field; a preset can no longer opt an enabled guard out.
         public bool? RejectsSyntheticEvents { get; init; }
     }
 

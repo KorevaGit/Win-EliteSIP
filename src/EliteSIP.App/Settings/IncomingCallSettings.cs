@@ -34,7 +34,6 @@ public sealed class IncomingCallSettings : Observable
     private bool _tunesLivenessByHand;
     private double _requiredCursorTravel = 40;
     private int _requiredCursorSamples = 3;
-    private bool _rejectsSyntheticEvents;
     private string _autoAnswer = AutoAnswerModes.Off;
     private IReadOnlyList<string> _autoAnswerNumbers = [];
     private bool _masksMobileNumbers = true;
@@ -233,12 +232,6 @@ public sealed class IncomingCallSettings : Observable
         set => Set(ref _requiredCursorSamples, value);
     }
 
-    public bool RejectsSyntheticEvents
-    {
-        get => _rejectsSyntheticEvents;
-        set => Set(ref _rejectsSyntheticEvents, value);
-    }
-
     /// <summary>Обратная сторона выключателя — для подписи про журнал.</summary>
     [JsonIgnore]
     public bool IsGuardOff => !_isEnabled;
@@ -306,7 +299,6 @@ public sealed class IncomingCallSettings : Observable
         TunesLivenessByHand = other.TunesLivenessByHand;
         RequiredCursorTravel = other.RequiredCursorTravel;
         RequiredCursorSamples = other.RequiredCursorSamples;
-        RejectsSyntheticEvents = other.RejectsSyntheticEvents;
         AutoAnswer = other.AutoAnswer;
         AutoAnswerNumbers = other.AutoAnswerNumbers;
         MasksMobileNumbers = other.MasksMobileNumbers;
@@ -326,7 +318,6 @@ public sealed class IncomingCallSettings : Observable
         TunesLivenessByHand = _tunesLivenessByHand,
         RequiredCursorTravel = _requiredCursorTravel,
         RequiredCursorSamples = _requiredCursorSamples,
-        RejectsSyntheticEvents = _rejectsSyntheticEvents,
     };
 }
 

@@ -154,17 +154,18 @@ public sealed class IncomingCallPresenter : IDisposable
         _policy = policy;
 
         _clock = Stopwatch.StartNew();
-        _session = new CallGuardSession(policy, TimeSpan.Zero, Random.Shared);
-        LastReport = _session.Report;
+        var session = new CallGuardSession(policy, TimeSpan.Zero, Random.Shared);
+        _session = session;
+        LastReport = session.Report;
         _onAnswer = onAnswer;
         _onDecline = onDecline;
 
         _model = new IncomingCallViewModel(
             subject,
-            _session.Challenge,
+            session.Challenge,
             policy.IsEnabled,
-            Attempt,
-            Decline);
+            (target, gesture) => { if (_session == session) { Attempt(target, gesture); } },
+            () => { if (_session == session) { Decline(); } });
 
         var window = new IncomingCallWindow(_model);
         _window = window;
@@ -200,12 +201,13 @@ public sealed class IncomingCallPresenter : IDisposable
         window.MovedByUser += OnWindowMovedByUser;
         KeepOnScreen();
 
-        _pointer = new PointerWatch(NoteCursor);
-        if (!_pointer.IsWatching)
+        _pointer = policy.IsEnabled ? new PointerWatch(NoteCursor, session.BreakCursorPath) : null;
+        if (_pointer is { IsWatching: false })
         {
             // Молчать нельзя: без хука защита держится на одной случайной
             // позиции, а отчёт покажет нулевой путь курсора у честного человека.
             _log("окно входящего: слежение за мышью не встало — путь курсора не считается");
+            _model.Refusal = CallGuardRejection.TrackingUnavailable.OperatorMessage();
         }
 
         IncomingCallWindow.FlashTaskbar(_taskbarWindow());
@@ -295,7 +297,7 @@ public sealed class IncomingCallPresenter : IDisposable
     /// ни пути курсора, ни его отсутствия. «Отклонить» с клавиатуры при этом
     /// работает, то есть отказаться от вызова можно и без мыши.
     /// </remarks>
-    private void Attempt(char target)
+    private void Attempt(char target, ButtonGesture? gesture)
     {
         if (_session is not CallGuardSession session || _clock is not Stopwatch clock)
         {
@@ -304,7 +306,7 @@ public sealed class IncomingCallPresenter : IDisposable
 
         var attempt = new CallGuardAttempt(
             target,
-            _pointer?.LastClickWasInjected ?? false,
+            _pointer is { IsWatching: true } watch ? watch.Evidence.Consume(gesture) : GuardInputSource.Unavailable,
             clock.Elapsed);
 
         var verdict = session.Evaluate(attempt);
@@ -358,6 +360,7 @@ public sealed class IncomingCallPresenter : IDisposable
         var margin = NearWindowMargin * ScaleOf(window);
         if (!window.PhysicalFrame.Inset(-margin).Contains(point))
         {
+            session.BreakCursorPath();
             return;
         }
 

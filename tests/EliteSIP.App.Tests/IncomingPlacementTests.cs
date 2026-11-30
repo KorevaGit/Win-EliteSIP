@@ -140,6 +140,26 @@ public sealed class IncomingPlacementTests
         }
     }
 
+    [Fact]
+    public void Unverified_answer_keeps_card_open_and_operator_can_decline() => WpfHost.Run(() =>
+    {
+        var declined = false;
+        using var presenter = Presenter(new());
+        presenter.Show(Subject, new() { RequiresCursorMovement = false },
+            () => Assert.Fail("Unverified answer"), () => declined = true);
+        var window = WindowOf(presenter);
+        var button = (GuardedAnswerButton)window.FindName("AnswerButton");
+        button.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        var model = (IncomingCallViewModel)window.DataContext;
+        Assert.Equal(CallGuardRejection.TrackingUnavailable.OperatorMessage(), model.Refusal);
+        Assert.True(presenter.IsVisible);
+        Assert.Null(presenter.LastReport!.ReactionMilliseconds);
+        Assert.False(presenter.LastReport.LooksAutomated);
+        model.DeclineCommand.Execute(null);
+        Assert.True(declined);
+        Assert.False(presenter.IsVisible);
+    });
+
     private static IncomingCallPresenter Presenter(AppSettings settings) => new(_ => { }, () => 0)
     {
         RestorePlacement = () => settings.IncomingPlacement.Origin,

@@ -65,4 +65,7 @@
   <data name="RefusalSynthetic" xml:space="preserve">
     <value>Click not accepted</value>
   </data>
+  <data name="RefusalTrackingUnavailable" xml:space="preserve">
+    <value>Answer blocked: mouse input not verified</value>
+  </data>
 </root>

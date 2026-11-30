@@ -33,6 +33,7 @@ internal sealed class PointerWatch : IDisposable
     private const int WhMouseLowLevel = 14;
     private const int WmMouseMove = 0x0200;
     private const int WmLeftButtonDown = 0x0201;
+    private const int WmLeftButtonUp = 0x0202;
 
     /// <summary>Событие создано программно: <c>SendInput</c>, <c>mouse_event</c>.</summary>
     private const int InjectedFlag = 0x00000001;
@@ -46,25 +47,21 @@ internal sealed class PointerWatch : IDisposable
     private readonly HookProc _proc;
 
     private readonly Action<ScreenPoint> _moved;
+    private readonly Action _breakPath;
 
     private nint _hook;
 
-    public PointerWatch(Action<ScreenPoint> moved)
+    public PointerWatch(Action<ScreenPoint> moved, Action breakPath)
     {
         _moved = moved;
+        _breakPath = breakPath;
         _proc = OnMouseEvent;
         _hook = SetWindowsHookEx(WhMouseLowLevel, _proc, hMod: 0, dwThreadId: 0);
     }
 
     private delegate nint HookProc(int code, nint wParam, nint lParam);
 
-    /// <summary>Было ли последнее нажатие левой кнопкой помечено системой как программное.</summary>
-    ///
-    /// <remarks>
-    /// Читается обработчиком кнопки: до него событие успевает пройти через хук,
-    /// потому что низкоуровневый хук стоит раньше очереди сообщений окна.
-    /// </remarks>
-    public bool LastClickWasInjected { get; private set; }
+    public ClickEvidence Evidence { get; } = new();
 
     /// <summary>Встал ли хук вообще.</summary>
     ///
@@ -114,15 +111,25 @@ internal sealed class PointerWatch : IDisposable
         if (code >= 0)
         {
             var data = Marshal.PtrToStructure<MouseLowLevelHookStruct>(lParam);
+            var point = new ScreenPoint(data.pt.X, data.pt.Y);
+            var injected = (data.flags & (InjectedFlag | LowerIntegrityInjectedFlag)) != 0;
 
             switch ((int)wParam)
             {
+                case WmMouseMove when !injected:
+                    _moved(point);
+                    break;
+
                 case WmMouseMove:
-                    _moved(new ScreenPoint(data.pt.X, data.pt.Y));
+                    _breakPath();
                     break;
 
                 case WmLeftButtonDown:
-                    LastClickWasInjected = (data.flags & (InjectedFlag | LowerIntegrityInjectedFlag)) != 0;
+                    Evidence.Press(new(data.time, point), injected);
+                    break;
+
+                case WmLeftButtonUp:
+                    Evidence.Release(new(data.time, point), injected);
                     break;
 
                 default:

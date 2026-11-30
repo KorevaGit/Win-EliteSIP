@@ -225,11 +225,6 @@ internal static class PresetApply
             guard.RequiredCursorSamples = requiredSamples;
         }
 
-        if (incoming.RejectsSyntheticEvents is { } rejectsSynthetic)
-        {
-            guard.RejectsSyntheticEvents = rejectsSynthetic;
-        }
-
         // Признак «управляется сервером» не трогается ни при каких
         // обстоятельствах: его выводит режим машины, а не файл. Приехавший полем
         // он означал бы два источника одного факта — поэтому его нет и в самом
@@ -474,6 +469,5 @@ internal static class PresetApply
             || mine.RequiresCursorMovement != theirs.RequiresCursorMovement
             || mine.TunesLivenessByHand != theirs.TunesLivenessByHand
             || mine.RequiredCursorTravel != theirs.RequiredCursorTravel
-            || mine.RequiredCursorSamples != theirs.RequiredCursorSamples
-            || mine.RejectsSyntheticEvents != theirs.RejectsSyntheticEvents;
+            || mine.RequiredCursorSamples != theirs.RequiredCursorSamples;
 }

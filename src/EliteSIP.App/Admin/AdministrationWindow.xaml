@@ -516,12 +516,6 @@
                         <TextBlock Grid.Column="1" Margin="6,0,0,0" MinWidth="34" TextAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" Text="{Binding Guard.RequiredCursorTravel, StringFormat={}{0:F0}}" />
                       </Grid>
                     </theme:SettingsRow>
-                    <CheckBox Style="{StaticResource SettingsSwitchStyle}" IsChecked="{Binding Guard.RejectsSyntheticEvents}">
-                      <StackPanel Orientation="Horizontal">
-                        <theme:Icon Glyph="settings.sliders-horizontal" Size="18" VerticalAlignment="Center" />
-                        <TextBlock Text="{res:Loc AdminGuardSynthetic}" Margin="7,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" />
-                      </StackPanel>
-                    </CheckBox>
                   </StackPanel>
                 </Expander>
               </theme:SettingsSection>

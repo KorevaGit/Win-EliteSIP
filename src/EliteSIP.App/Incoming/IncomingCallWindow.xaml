@@ -162,16 +162,14 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate>
               <!-- Как имя в карточке: тот же кегль и непрозрачная графитовая поверхность. -->
-              <Button Style="{StaticResource PanelSurfaceButtonStyle}"
+              <incoming:GuardedAnswerButton Style="{StaticResource PanelSurfaceButtonStyle}"
                       Background="{DynamicResource PanelCallBrush}"
                       Margin="3,0" Padding="0"
                       Height="56"
                       FontSize="25"
                       FontWeight="SemiBold"
                       Content="{Binding}"
-                      Command="{Binding DataContext.AttemptCommand,
-                                        RelativeSource={RelativeSource AncestorType=Window}}"
-                      CommandParameter="{Binding}"
+                      Click="OnAttempt" Tag="{Binding}"
                       Focusable="False"
                       AutomationProperties.IsOffscreenBehavior="Offscreen" />
             </DataTemplate>
@@ -201,11 +199,10 @@
           <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
         <!-- Ответ слева, отказ справа; параметры команды и ограничения автоматизации прежние. -->
-        <Button x:Name="AnswerButton" Grid.Column="0"
+        <incoming:GuardedAnswerButton x:Name="AnswerButton" Grid.Column="0"
                 Height="50"
                 Background="{DynamicResource PanelAnswerBrush}"
-                Command="{Binding AttemptCommand}"
-                CommandParameter="{Binding Answer}"
+                Click="OnAttempt" Tag="{Binding Answer}"
                 Focusable="False"
                 AutomationProperties.IsOffscreenBehavior="Offscreen">
           <Button.Style>
@@ -223,7 +220,7 @@
             <theme:Icon Glyph="phone.fill" Size="14" Foreground="White" VerticalAlignment="Center" />
             <TextBlock Text="{res:Loc IncomingAnswer}" Margin="6,0,0,0" FontSize="16" Foreground="White" />
           </StackPanel>
-        </Button>
+        </incoming:GuardedAnswerButton>
 
         <Button x:Name="DeclineButton" Grid.Column="2"
                 Style="{StaticResource PanelCallButtonStyle}"

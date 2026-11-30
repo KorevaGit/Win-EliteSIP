@@ -80,6 +80,15 @@ public partial class IncomingCallWindow : Window
 
     public bool IsUserMoving { get; private set; }
 
+    private void OnAttempt(object sender, RoutedEventArgs e)
+    {
+        if (sender is GuardedAnswerButton { Tag: string { Length: 1 } target } button
+            && DataContext is IncomingCallViewModel model)
+        {
+            model.Attempt(target[0], button.TakeGesture());
+        }
+    }
+
     /// <summary>Оператор закончил перенос. Программное размещение события не создаёт.</summary>
     public event EventHandler? MovedByUser;
 
