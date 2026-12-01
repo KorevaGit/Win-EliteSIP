@@ -79,5 +79,6 @@
   <data name="UnknownNumber" xml:space="preserve">
     <value>неизвестный номер</value>
   </data>
-  <data name="OutcomeFiltered" xml:space="preserve"><value>спам</value></data>
+  <data name="OutcomeFiltered" xml:space="preserve"><value>Спам</value></data>
+  <data name="FilterSpam" xml:space="preserve"><value>Спам</value></data>
 </root>

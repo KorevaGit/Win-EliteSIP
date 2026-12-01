@@ -1519,6 +1519,4 @@
   <data name="AdminCategoryInternational" xml:space="preserve"><value>International</value></data>
   <data name="AdminCategoryHidden" xml:space="preserve"><value>Hidden</value></data>
   <data name="AdminCategoryOther" xml:space="preserve"><value>Other</value></data>
-  <data name="HistorySpamTitle" xml:space="preserve"><value>Filtered</value></data>
-  <data name="HistorySpamTooltip" xml:space="preserve"><value>Calls cut off by the filter; the employee never saw them</value></data>
 </root>

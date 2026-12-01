@@ -235,7 +235,7 @@ public sealed record CallRecord
     /// Исходящий без ответа пропущенным не считается: его никто не пропускал,
     /// там просто не взяли трубку, и в фильтре «пропущенные» ему делать нечего.
     /// </summary>
-    public bool IsMissed => Direction == CallDirection.Incoming && AnsweredAt is null;
+    public bool IsMissed => Direction == CallDirection.Incoming && AnsweredAt is null && OutcomeCode is not CallOutcome.Filtered;
 
     /// <summary>
     /// Длительность разговора — от ответа до конца, а не от начала.
@@ -276,6 +276,12 @@ public sealed record CallRecord
             if (IsAnswered)
             {
                 return CallOutcome.Completed;
+            }
+
+            // Отсечённый фильтром — не пропущенный: менеджер его не видел.
+            if (OutcomeCode is CallOutcome.Filtered)
+            {
+                return CallOutcome.Filtered;
             }
 
             if (Direction == CallDirection.Incoming)

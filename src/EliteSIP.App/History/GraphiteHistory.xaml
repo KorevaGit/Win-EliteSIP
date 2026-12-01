@@ -13,6 +13,7 @@
       <Trigger Property="IsIncoming" Value="False"><Setter Property="Foreground" Value="{DynamicResource HistoryOutgoingBrush}" /></Trigger>
       <Trigger Property="IsIncoming" Value="True"><Setter Property="Foreground" Value="{DynamicResource OutcomeAnsweredBrush}" /></Trigger>
       <Trigger Property="Outcome" Value="Missed"><Setter Property="Foreground" Value="{DynamicResource HistoryMissedBrush}" /></Trigger>
+      <Trigger Property="Outcome" Value="Filtered"><Setter Property="Foreground" Value="{DynamicResource HistoryMissedBrush}" /></Trigger>
     </Style.Triggers>
   </Style>
   <Style x:Key="HistoryFilterStyle" TargetType="RadioButton">

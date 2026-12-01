@@ -11,6 +11,7 @@ public sealed class CallRulesTests
     [InlineData("89061993910", NumberCategory.Mobile)]
     [InlineData("+7 906 199-39-10", NumberCategory.Mobile)]
     [InlineData("4996719746", NumberCategory.Landline)]
+    [InlineData("3433568983", NumberCategory.Landline)]
     [InlineData("8622123456", NumberCategory.Landline)]
     [InlineData("88001234567", NumberCategory.TollFree)]
     [InlineData("8001234567", NumberCategory.TollFree)]

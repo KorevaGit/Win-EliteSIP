@@ -11,6 +11,9 @@ public enum HistoryFilter
     Incoming,
     Outgoing,
     Missed,
+
+    /// <summary>Отсечённые фильтром входящих. В остальных списках их нет.</summary>
+    Spam,
 }
 
 /// <summary>Слова фильтров. Свои у пакета — см. `PackageStrings`.</summary>
@@ -21,6 +24,7 @@ public static class HistoryFilters
         HistoryFilter.Incoming => Resources.PackageStrings.Get("FilterIncoming"),
         HistoryFilter.Outgoing => Resources.PackageStrings.Get("FilterOutgoing"),
         HistoryFilter.Missed => Resources.PackageStrings.Get("FilterMissed"),
+        HistoryFilter.Spam => Resources.PackageStrings.Get("FilterSpam"),
         _ => Resources.PackageStrings.Get("FilterAll"),
     };
 
@@ -30,10 +34,11 @@ public static class HistoryFilters
     /// </summary>
     internal static string? Condition(this HistoryFilter filter) => filter switch
     {
-        HistoryFilter.All => null,
-        HistoryFilter.Incoming => "direction = 0",
+        HistoryFilter.All => "(outcome_code IS NULL OR outcome_code <> 8)",
+        HistoryFilter.Incoming => "direction = 0 AND (outcome_code IS NULL OR outcome_code <> 8)",
         HistoryFilter.Outgoing => "direction = 1",
         HistoryFilter.Missed => "direction = 0 AND answered_at IS NULL AND (outcome_code IS NULL OR outcome_code <> 8)",
+        HistoryFilter.Spam => "outcome_code = 8",
         _ => null,
     };
 }

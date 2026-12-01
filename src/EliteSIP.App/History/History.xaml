@@ -41,6 +41,13 @@
                   «дозвонился» почти пропадает, а фон окна по определению
                   контрастен своей теме.
               -->
+              <Path x:Name="Cross"
+                    Data="M 7,7 L 13,13 M 13,7 L 7,13"
+                    Stroke="{TemplateBinding Foreground}"
+                    StrokeThickness="1.6"
+                    StrokeStartLineCap="Round"
+                    StrokeEndLineCap="Round"
+                    Visibility="Collapsed" />
               <Path x:Name="Arrow"
                     Data="M 13.5,6.5 L 6.5,13.5 M 11,13.5 H 6.5 V 9"
                     Stroke="{TemplateBinding Foreground}"
@@ -65,6 +72,13 @@
             <!-- Цвет — исход. Четыре, и четвёртый не оттенок третьего. -->
             <Trigger Property="Outcome" Value="Missed">
               <Setter TargetName="Ring" Property="Visibility" Value="Visible" />
+              <Setter Property="Foreground" Value="{DynamicResource HistoryMissedBrush}" />
+            </Trigger>
+            <!-- Спам: красный крестик в кружке вместо стрелки. -->
+            <Trigger Property="Outcome" Value="Filtered">
+              <Setter TargetName="Ring" Property="Visibility" Value="Visible" />
+              <Setter TargetName="Arrow" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="Cross" Property="Visibility" Value="Visible" />
               <Setter Property="Foreground" Value="{DynamicResource HistoryMissedBrush}" />
             </Trigger>
             <Trigger Property="Outcome" Value="Busy">

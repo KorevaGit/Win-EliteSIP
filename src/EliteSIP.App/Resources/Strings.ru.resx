@@ -1497,6 +1497,4 @@
   <data name="AdminCategoryInternational" xml:space="preserve"><value>Международный</value></data>
   <data name="AdminCategoryHidden" xml:space="preserve"><value>Скрытый</value></data>
   <data name="AdminCategoryOther" xml:space="preserve"><value>Прочее</value></data>
-  <data name="HistorySpamTitle" xml:space="preserve"><value>Отфильтровано</value></data>
-  <data name="HistorySpamTooltip" xml:space="preserve"><value>Вызовы, отсечённые фильтром: сотрудник их не видел</value></data>
 </root>
