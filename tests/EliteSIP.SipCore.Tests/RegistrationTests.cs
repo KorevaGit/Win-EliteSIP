@@ -132,6 +132,36 @@ public sealed class RegistrationTests
     }
 
     [Fact]
+    public async Task Смена_внешнего_порта_посреди_срока_перерегистрирует_сразу()
+    {
+        // Машина 173, 1 декабря 2026: NAT сменил порт, входящие шли на старый
+        // до планового обновления и не доходили. Новый порт виден в ответе на
+        // любой наш запрос — по нему и чиним Contact.
+        var current = new SipEndpoint("10.171.2.242", 62517);
+        var server = new ScriptedSipServer((request, index) => index == 0
+            ? ScriptedSipServer.Unauthorized(request, observedAddress: current)
+            : ScriptedSipServer.RegistrationAccepted(request, observedAddress: current));
+
+        using SipUserAgent agent = MakeAgent(server);
+        await agent.StartAsync();
+        Assert.True(await TestSupport.WaitUntilAsync(() => agent.RegistrationState.IsRegistered));
+        int before = server.ReceivedRequests.Count;
+
+        current = new SipEndpoint("10.171.2.242", 30382);
+        var invite = new SipRequest(SipMethod.Invite, new SipUri("192.168.1.2", user: "172"));
+        invite.Headers.Append(SipHeaderName.Via, "SIP/2.0/UDP 192.168.1.50:5060;branch=z9hG4bKprobe;rport");
+        invite.Headers.Append(SipHeaderName.From, "<sip:100@192.168.1.2>;tag=a");
+        invite.Headers.Append(SipHeaderName.To, "<sip:172@192.168.1.2>");
+        invite.Headers.Append(SipHeaderName.CallId, "probe-1");
+        invite.Headers.Append(SipHeaderName.CSeq, "1 INVITE");
+        server.Inject(ScriptedSipServer.Response(invite, 100, observedAddress: current));
+
+        Assert.True(await TestSupport.WaitUntilAsync(() => server.ReceivedRequests.Skip(before)
+            .Any(request => request.Method == SipMethod.Register && request.Contacts[0].Uri.Port == 30382)));
+        await agent.StopAsync();
+    }
+
+    [Fact]
     public async Task Повторная_регистрация_несёт_авторизацию_сразу()
     {
         var server = new ScriptedSipServer((request, index) => index == 0

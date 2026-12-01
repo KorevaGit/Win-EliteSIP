@@ -206,6 +206,9 @@ public sealed class SipTransactionLayer : IDisposable
     /// </summary>
     public Action<SipLogLevel, string>? OnDiscarded { get; set; }
 
+    /// <summary>Каждый пришедший ответ — до сопоставления с транзакцией.</summary>
+    public Action<SipResponse>? OnResponse { get; set; }
+
     /// <summary>
     /// Сколько ответов лежит в кэше. Доступно проверкам: потолок, который никто
     /// не считает, потолком не является.
@@ -1224,6 +1227,8 @@ public sealed class SipTransactionLayer : IDisposable
 
     private async Task HandleResponseAsync(SipResponse response)
     {
+        OnResponse?.Invoke(response);
+
         // Сопоставление по RFC 3261 §17.1.3: branch верхнего Via плюс метод из
         // CSeq. Только branch недостаточно.
         if (response.TopVia?.Branch is not string branch || response.CSeq is not (int, SipMethod) cseq)

@@ -228,7 +228,7 @@ async Task<int> RunAsync()
 
     // Поднимать после установки только то, что оператор держал открытым.
     if (LaunchPolicy.ShouldLaunchAfterInstall(
-        UserSession.IsRunningInActiveSession("EliteSIP.App"), pending, DateTime.UtcNow))
+        UserSession.IsRunningInActiveSession("EliteSIP.App"), pending))
     {
         await File.WriteAllTextAsync(Paths.LaunchAfterInstall, manifest.Version.ToString(3)).ConfigureAwait(false);
     }

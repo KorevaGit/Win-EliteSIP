@@ -232,6 +232,7 @@ public sealed partial class SipUserAgent : IDisposable
             // приходится самые дорогие жалобы — «разговор висит после того, как
             // собеседник положил трубку».
             OnDiscarded = (level, text) => Log(level, text),
+            OnResponse = NoteObservedEndpoint,
         };
         _userAgentName = userAgentName;
         _transferResultTimeout = transferResultTimeout ?? TimeSpan.FromSeconds(60);
@@ -930,6 +931,44 @@ public sealed partial class SipUserAgent : IDisposable
         }
 
         return request;
+    }
+
+    private TimeSpan _lastContactRepair = TimeSpan.FromDays(-1);
+
+    /// <summary>
+    /// Сверяет адрес, которым нас видит сервер, с Contact действующей
+    /// регистрации — по любому ответу, а не только на REGISTER.
+    /// </summary>
+    ///
+    /// <remarks>
+    /// NAT вправе сменить внешний порт посреди срока регистрации. Сервер при
+    /// этом шлёт входящие на прежний порт, и до планового обновления — до
+    /// нескольких минут — вызовы не доходят вовсе: в журнале машины их нет, а
+    /// на АТС они числятся «не ответил» (машина 173, 1 декабря 2026). Ответ на
+    /// собственный INVITE или BYE показывает новый порт сразу — по нему и
+    /// перерегистрируемся, не чаще раза в полминуты.
+    /// </remarks>
+    private void NoteObservedEndpoint(SipResponse response)
+    {
+        if (response.CSeq?.Method is SipMethod.Register
+            || response.TopVia?.ObservedAddress is not { } observed || observed.Port is not ushort port)
+        {
+            return;
+        }
+
+        var seen = new SipEndpoint(observed.Host, port);
+        lock (_gate)
+        {
+            if (_isStopping || _isChannelClosed || _contactEndpoint is not { } registered || registered == seen
+                || !RegistrationState.IsRegistered || Now - _lastContactRepair < TimeSpan.FromSeconds(30))
+            {
+                return;
+            }
+            _lastContactRepair = Now;
+        }
+
+        Log(SipLogLevel.Warning, $"сервер видит нас как {seen}, а зарегистрирован {_contactEndpoint} — перерегистрируемся сразу");
+        _ = ReregisterNowAsync();
     }
 
     /// <summary>

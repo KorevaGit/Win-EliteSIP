@@ -271,20 +271,16 @@ internal static class Recovery
 /// <summary>Поднимать ли софтфон после установки.</summary>
 ///
 /// <remarks>
-/// Только если оператор держал его открытым. Согласие на обновление закрывает
-/// приложение само, поэтому свежее согласие тоже означает «было открыто».
+/// Только если оператор держал его открытым. Согласие даёт только открытое
+/// приложение и само после него уходит, поэтому согласие на этот выпуск тоже
+/// означает «было открыто» — сколько бы ни шли загрузка и такт задачи.
 /// Аварийная установка и закрытый софтфон после установки остаются закрытыми:
 /// запускает его оператор.
 /// </remarks>
 internal static class LaunchPolicy
 {
-    internal static readonly TimeSpan ConsentWindow = TimeSpan.FromMinutes(2);
-
-    internal static bool ShouldLaunchAfterInstall(bool appRunningInActiveSession, Consent? consent, DateTime nowUtc)
-        => appRunningInActiveSession
-            || (consent is { } given
-                && given.WrittenUtc <= nowUtc
-                && nowUtc - given.WrittenUtc <= ConsentWindow);
+    internal static bool ShouldLaunchAfterInstall(bool appRunningInActiveSession, Consent? consent)
+        => appRunningInActiveSession || consent is not null;
 }
 
 internal readonly record struct Consent(Version Version, DateTime WrittenUtc)
