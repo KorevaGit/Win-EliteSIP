@@ -57,6 +57,13 @@ internal static class Program
             new DigestAuthentication.Credentials(user, password),
             channel);
 
+        // Отсев спама — тот же путь, что в приложении: до заведения вызова.
+        if (options.Screen is { Count: > 0 } screened)
+        {
+            agent.ScreenIncoming = offer => screened.Contains(offer.CallerNumber) ? options.ScreenStatus : null;
+            Console.WriteLine($"   отсев: {string.Join(", ", screened)} -> {options.ScreenStatus.ToString(CultureInfo.InvariantCulture)}");
+        }
+
         Console.WriteLine(
             $"-> {account.SignalingEndpoint} по {transport.ProtocolName()}, номер {user}, "
                 + $"держим {options.Duration.ToString(CultureInfo.InvariantCulture)} с");
@@ -97,7 +104,7 @@ internal static class Program
         {
             bool passed = await LineProbe.RunAnswerAsync(
                 agent, incoming!.Reader, options.Duration, options.Talk, options.Reject, options.Conference,
-                stopping.Token);
+                stopping.Token, options.TransferTo);
             await ShutdownAsync(agent, stopping, printer);
             return passed ? 0 : 1;
         }
@@ -223,6 +230,10 @@ internal static class Program
                         await agent.RejectIncomingCallAsync(call.Call.CallId);
                         break;
 
+                    case SipUserAgentEvent.IncomingScreened spam:
+                        Console.WriteLine($"[v] отсечён фильтром: {spam.CallerNumber} -> {spam.Status.ToString(CultureInfo.InvariantCulture)}");
+                        break;
+
                     case SipUserAgentEvent.UnsupportedRequest unsupported:
                         Console.WriteLine($"   отклонён запрос {unsupported.Method.Name()}");
                         break;
@@ -326,6 +337,14 @@ internal static class Program
         /// <summary>Код конференции — тот же, что в настройках оператора.</summary>
         public string? Conference { get; init; }
 
+        /// <summary>Номера, которые агент отсекает до заведения вызова.</summary>
+        public IReadOnlySet<string>? Screen { get; init; }
+
+        public int ScreenStatus { get; init; } = 480;
+
+        /// <summary>После ответа сразу перевести вслепую — проверка автоперевода.</summary>
+        public string? TransferTo { get; init; }
+
         public static CommandLineOptions Parse(string[] arguments)
         {
             Dictionary<string, string> values = new(StringComparer.Ordinal);
@@ -391,6 +410,14 @@ internal static class Program
                 Conference = values.GetValueOrDefault("conference") is { Length: > 0 } conference
                     ? conference
                     : null,
+                Screen = values.GetValueOrDefault("screen") is { Length: > 0 } screen
+                    ? screen.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal)
+                    : null,
+                ScreenStatus = values.GetValueOrDefault("screen-status") is { Length: > 0 } status
+                    && int.TryParse(status, NumberStyles.None, CultureInfo.InvariantCulture, out int parsedStatus)
+                        ? parsedStatus
+                        : 480,
+                TransferTo = values.GetValueOrDefault("transfer-to") is { Length: > 0 } transferTo ? transferTo : null,
             };
         }
     }
