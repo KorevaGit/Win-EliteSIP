@@ -41,6 +41,30 @@ public sealed class PresetBundleTests
         Assert.Equal([new PresetBundle.QueueTitle("GORACHAYA", "🔥Горячая раздача🔥")], bundle.Queues.Titles);
     }
 
+    [Fact]
+    public void Фильтр_приезжает_своим_блоком_со_списком_предустановок()
+    {
+        var bundle = PresetBundle.Decode(Encoding.UTF8.GetBytes("""
+            {"format":1,"generated_at":"2026-11-24T09:00:00Z","presets":[],
+             "callFilter":{"revision":4,"presets":["p-1"," ",7],"rules":[
+               {"match":"category","value":"landline","action":"reject"},
+               {"match":"number","value":"9061993910","action":"silent","comment":"VIP","expiresAt":"2026-12-31T00:00:00Z"},
+               {"match":"prefix","value":"","action":"skip"},
+               "мусор"]}}
+            """));
+
+        var filter = Assert.IsType<PresetBundle.FilterBlock>(bundle.CallFilter);
+        Assert.Equal(4, filter.Revision);
+        Assert.Equal(["p-1"], filter.Presets);
+        Assert.Equal(2, filter.Rules.Count);
+        Assert.Equal(new PresetBundle.FilterRule("category", "landline", "reject", "", null), filter.Rules[0]);
+        Assert.Equal(new DateTimeOffset(2026, 12, 31, 0, 0, 0, TimeSpan.Zero), filter.Rules[1].ExpiresAt);
+    }
+
+    [Fact]
+    public void Файл_без_фильтра_его_не_включает()
+        => Assert.Null(PresetBundle.Verified(Fixture.SignedBundle, Fixture.PublicKey).CallFilter);
+
     /// <summary>Испорченный блок подписей не уносит с собой предустановки.</summary>
     [Theory]
     [InlineData("\"queues\":\"мусор\"")]

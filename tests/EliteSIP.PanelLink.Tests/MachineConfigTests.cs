@@ -214,6 +214,38 @@ public sealed class MachineConfigTests
     }
 
     [Fact]
+    public void Автоперевод_приезжает_с_конфигурацией_и_меняет_отпечаток()
+    {
+        var machine = MachineKeyPair.Generate();
+        var spark = new Spark();
+
+        var without = MachineConfig.Open(
+            spark.Config(machine.PublicKey, InstallationID, 1, new { number = "205" }),
+            spark.PublicKey, InstallationID, machine);
+        var with = MachineConfig.Open(
+            spark.Config(machine.PublicKey, InstallationID, 1, new
+            {
+                number = "205",
+                auto_transfer = new
+                {
+                    enabled = true,
+                    rules = new object[]
+                    {
+                        new { match = "number", value = "9061993910", target = "712" },
+                        new { match = "prefix", value = "4", target = "" },
+                    },
+                },
+            }),
+            spark.PublicKey, InstallationID, machine);
+
+        Assert.Null(without.Transfer);
+        var transfer = Assert.IsType<MachineConfig.AutoTransfer>(with.Transfer);
+        Assert.True(transfer.Enabled);
+        Assert.Equal([new MachineConfig.TransferRule("number", "9061993910", "712")], transfer.Rules);
+        Assert.NotEqual(without.Fingerprint(), with.Fingerprint());
+    }
+
+    [Fact]
     public void Ключ_машины_сохраняется_и_восстанавливается()
     {
         var machine = MachineKeyPair.Generate();

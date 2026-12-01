@@ -78,6 +78,39 @@ internal static class PresetApply
         settings.Panel.AppliedQueuesRevision = queues.Revision;
     }
 
+    /// <summary>Заменяет общий фильтр приехавшим и запоминает его ревизию.</summary>
+    ///
+    /// <remarks>
+    /// Целиком, как подписи раздач. Правило с непонятным видом или действием
+    /// пропускается: панель новее клиента не должна включить то, чего он не
+    /// умеет. Где фильтр действует, решает список предустановок, а не флаг.
+    /// </remarks>
+    internal static void Apply(this AppSettings settings, PresetBundle.FilterBlock filter)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(filter);
+
+        settings.CallFilter.Rules.Clear();
+        foreach (var rule in filter.Rules)
+        {
+            if (Enum.TryParse<Incoming.CallRuleMatch>(rule.Match, ignoreCase: true, out var match)
+                && Enum.TryParse<Incoming.CallFilterAction>(rule.Action, ignoreCase: true, out var action))
+            {
+                settings.CallFilter.Rules.Add(new CallRuleSetting
+                {
+                    Match = match,
+                    Value = rule.Value,
+                    Action = action,
+                    Comment = rule.Comment,
+                    ExpiresAt = rule.ExpiresAt,
+                });
+            }
+        }
+
+        settings.CallFilter.ManagedPresets = filter.Presets;
+        settings.Panel.AppliedCallFilterRevision = filter.Revision;
+    }
+
     /// <summary>
     /// Тронуто ли хоть одно поле, которым управляет панель.
     /// </summary>

@@ -30,6 +30,7 @@ public sealed class SharedDirectoryTests : IDisposable
     [InlineData(nameof(Paths.Log))]
     [InlineData(nameof(Paths.RequestHandled))]
     [InlineData(nameof(Paths.RelaunchMarker))]
+    [InlineData(nameof(Paths.LaunchAfterInstall))]
     [InlineData(nameof(Paths.TrustedUpdates))]
     public void ВсёЧтоПишетОбновляльщик_ЛежитВнеОбщегоКаталога(string name)
     {
@@ -38,6 +39,7 @@ public sealed class SharedDirectoryTests : IDisposable
             nameof(Paths.Log) => Paths.Log,
             nameof(Paths.RequestHandled) => Paths.RequestHandled,
             nameof(Paths.RelaunchMarker) => Paths.RelaunchMarker,
+            nameof(Paths.LaunchAfterInstall) => Paths.LaunchAfterInstall,
             _ => Paths.TrustedUpdates,
         };
 

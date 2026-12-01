@@ -144,7 +144,8 @@ public sealed class IncomingCallPresenter : IDisposable
         IncomingCallSubject subject,
         CallGuardPolicy policy,
         Action onAnswer,
-        Action onDecline)
+        Action onDecline,
+        bool silent = false)
     {
         ArgumentNullException.ThrowIfNull(policy);
 
@@ -215,8 +216,11 @@ public sealed class IncomingCallPresenter : IDisposable
         // Звонок — после показа: устройство открывается десятки миллисекунд, и
         // делать это до `window.Show()` значит задержать саму карточку.
         var ringtoneStartedAt = Stopwatch.GetTimestamp();
-        StartRingtone?.Invoke();
-        _log($"окно входящего: запуск рингтона {Stopwatch.GetElapsedTime(ringtoneStartedAt).TotalMilliseconds:0} мс");
+        if (!silent)
+        {
+            StartRingtone?.Invoke();
+        }
+        _log($"окно входящего: {(silent ? "без звука по фильтру, " : string.Empty)}запуск рингтона {Stopwatch.GetElapsedTime(ringtoneStartedAt).TotalMilliseconds:0} мс");
 
         _log(PlacementSummary(window.PhysicalFrame));
     }

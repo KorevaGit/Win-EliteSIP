@@ -360,6 +360,8 @@
                 <RadioButton Style="{StaticResource SettingsSegmentStyle}" GroupName="IncomingPage" Content="{res:Loc AdminQueuesTitle}" IsChecked="{Binding IncomingPage, Converter={StaticResource EnumToBool}, ConverterParameter=Queues}" />
                 <RadioButton Style="{StaticResource SettingsSegmentStyle}" GroupName="IncomingPage" Content="{res:Loc AdminReceive}" IsChecked="{Binding IncomingPage, Converter={StaticResource EnumToBool}, ConverterParameter=Answer}" />
                 <RadioButton Style="{StaticResource SettingsSegmentStyle}" GroupName="IncomingPage" Content="{res:Loc AdminGuardTitle}" IsChecked="{Binding IncomingPage, Converter={StaticResource EnumToBool}, ConverterParameter=Guard}" />
+                <RadioButton Style="{StaticResource SettingsSegmentStyle}" GroupName="IncomingPage" Content="{res:Loc AdminFilterTitle}" IsChecked="{Binding IncomingPage, Converter={StaticResource EnumToBool}, ConverterParameter=Filter}" />
+                <RadioButton Style="{StaticResource SettingsSegmentStyle}" GroupName="IncomingPage" Content="{res:Loc AdminTransferTitle}" IsChecked="{Binding IncomingPage, Converter={StaticResource EnumToBool}, ConverterParameter=Transfer}" />
               </StackPanel>
             </Border>
             <StackPanel Visibility="{Binding ShowsQueues, Converter={StaticResource BoolToVisibility}}">
@@ -425,6 +427,114 @@
                   </StackPanel>
                 </CheckBox>
                 <TextBlock Text="{Binding MobilePreview}" Margin="25,4,0,6" FontSize="15" FontWeight="SemiBold" />
+              </theme:SettingsSection>
+            </StackPanel>
+            <StackPanel Visibility="{Binding ShowsIncomingFilter, Converter={StaticResource BoolToVisibility}}">
+              <theme:SettingsSection Header="{res:Loc AdminFilterTitle}" Tag="settings.shield-check">
+                <CheckBox Style="{StaticResource SettingsSwitchStyle}" IsChecked="{Binding FilterEnabled}" Content="{res:Loc AdminFilterEnabled}" />
+                <theme:SettingsNote Text="{res:Loc AdminFilterManagedNote}" Visibility="{Binding FilterIsServerManaged, Converter={StaticResource BoolToVisibility}}" />
+                <ItemsControl ItemsSource="{Binding FilterRules}" Margin="0,6,0,0">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type settings:CallRuleSetting}">
+                          <Grid Margin="0,3">
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="104" />
+                              <ColumnDefinition Width="6" />
+                              <ColumnDefinition Width="*" />
+                              <ColumnDefinition Width="6" />
+                              <ColumnDefinition Width="140" />
+                              <ColumnDefinition Width="6" />
+                              <ColumnDefinition Width="120" />
+                              <ColumnDefinition Width="6" />
+                              <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox Grid.Column="0" SelectedValuePath="Tag" SelectedValue="{Binding MatchName, Mode=TwoWay}">
+                              <ComboBoxItem Tag="Number" Content="{res:Loc AdminRuleNumber}" />
+                              <ComboBoxItem Tag="Prefix" Content="{res:Loc AdminRulePrefix}" />
+                              <ComboBoxItem Tag="Category" Content="{res:Loc AdminRuleCategory}" />
+                            </ComboBox>
+                            <Border Grid.Column="2" Height="33" CornerRadius="7" Padding="6,0" Background="{DynamicResource SettingsFieldBrush}" Visibility="{Binding IsCategory, Converter={StaticResource NotBoolToVisibility}}">
+                              <TextBox Style="{StaticResource PanelTextBoxStyle}" FontFamily="Consolas" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Tag="{res:Loc AdminRuleValue}" />
+                            </Border>
+                            <ComboBox Grid.Column="2" SelectedValuePath="Tag" SelectedValue="{Binding Value, Mode=TwoWay}" Visibility="{Binding IsCategory, Converter={StaticResource BoolToVisibility}}">
+                              <ComboBoxItem Tag="Landline" Content="{res:Loc AdminCategoryLandline}" />
+                              <ComboBoxItem Tag="Mobile" Content="{res:Loc AdminCategoryMobile}" />
+                              <ComboBoxItem Tag="TollFree" Content="{res:Loc AdminCategoryTollFree}" />
+                              <ComboBoxItem Tag="International" Content="{res:Loc AdminCategoryInternational}" />
+                              <ComboBoxItem Tag="Hidden" Content="{res:Loc AdminCategoryHidden}" />
+                              <ComboBoxItem Tag="Internal" Content="{res:Loc AdminCategoryInternal}" />
+                              <ComboBoxItem Tag="Other" Content="{res:Loc AdminCategoryOther}" />
+                            </ComboBox>
+                            <ComboBox Grid.Column="4" SelectedValuePath="Tag" SelectedValue="{Binding ActionName, Mode=TwoWay}">
+                              <ComboBoxItem Tag="Reject" Content="{res:Loc AdminActionReject}" />
+                              <ComboBoxItem Tag="Skip" Content="{res:Loc AdminActionSkip}" />
+                              <ComboBoxItem Tag="Silent" Content="{res:Loc AdminActionSilent}" />
+                            </ComboBox>
+                            <Border Grid.Column="6" Height="33" CornerRadius="7" Padding="6,0" Background="{DynamicResource SettingsFieldBrush}">
+                              <TextBox Style="{StaticResource PanelTextBoxStyle}" Text="{Binding Comment, UpdateSourceTrigger=PropertyChanged}" Tag="{res:Loc AdminRuleComment}" />
+                            </Border>
+                            <Button Grid.Column="8" Style="{StaticResource SettingsButtonStyle}" Padding="6,2" ToolTip="{res:Loc AdminMacroRemove}" Click="OnRuleRemoveClick">
+                              <theme:Icon Glyph="trash" Size="12" />
+                            </Button>
+                          </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                  <Button Style="{StaticResource SettingsButtonStyle}" Content="{res:Loc AdminRuleAdd}" Click="OnFilterAddClick" />
+                  <Button Style="{StaticResource SettingsButtonStyle}" Margin="8,0,0,0" Content="{res:Loc AdminFilterBase}" Click="OnFilterBaseClick" />
+                </StackPanel>
+                <theme:SettingsNote Text="{res:Loc AdminFilterNote}" />
+              </theme:SettingsSection>
+            </StackPanel>
+            <StackPanel Visibility="{Binding ShowsIncomingTransfer, Converter={StaticResource BoolToVisibility}}">
+              <theme:SettingsSection Header="{res:Loc AdminTransferTitle}" Tag="settings.arrow-right">
+                <CheckBox Style="{StaticResource SettingsSwitchStyle}" IsChecked="{Binding TransferEnabled}" Content="{res:Loc AdminTransferEnabled}" />
+                <theme:SettingsNote Text="{res:Loc AdminTransferManagedNote}" Visibility="{Binding TransferIsServerManaged, Converter={StaticResource BoolToVisibility}}" />
+                <ItemsControl ItemsSource="{Binding TransferRules}" Margin="0,6,0,0">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type settings:CallRuleSetting}">
+                          <Grid Margin="0,3">
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="104" />
+                              <ColumnDefinition Width="6" />
+                              <ColumnDefinition Width="*" />
+                              <ColumnDefinition Width="6" />
+                              <ColumnDefinition Width="120" />
+                              <ColumnDefinition Width="6" />
+                              <ColumnDefinition Width="0" />
+                              <ColumnDefinition Width="6" />
+                              <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox Grid.Column="0" SelectedValuePath="Tag" SelectedValue="{Binding MatchName, Mode=TwoWay}">
+                              <ComboBoxItem Tag="Number" Content="{res:Loc AdminRuleNumber}" />
+                              <ComboBoxItem Tag="Prefix" Content="{res:Loc AdminRulePrefix}" />
+                              <ComboBoxItem Tag="Category" Content="{res:Loc AdminRuleCategory}" />
+                            </ComboBox>
+                            <Border Grid.Column="2" Height="33" CornerRadius="7" Padding="6,0" Background="{DynamicResource SettingsFieldBrush}" Visibility="{Binding IsCategory, Converter={StaticResource NotBoolToVisibility}}">
+                              <TextBox Style="{StaticResource PanelTextBoxStyle}" FontFamily="Consolas" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Tag="{res:Loc AdminRuleValue}" />
+                            </Border>
+                            <ComboBox Grid.Column="2" SelectedValuePath="Tag" SelectedValue="{Binding Value, Mode=TwoWay}" Visibility="{Binding IsCategory, Converter={StaticResource BoolToVisibility}}">
+                              <ComboBoxItem Tag="Landline" Content="{res:Loc AdminCategoryLandline}" />
+                              <ComboBoxItem Tag="Mobile" Content="{res:Loc AdminCategoryMobile}" />
+                              <ComboBoxItem Tag="TollFree" Content="{res:Loc AdminCategoryTollFree}" />
+                              <ComboBoxItem Tag="International" Content="{res:Loc AdminCategoryInternational}" />
+                              <ComboBoxItem Tag="Hidden" Content="{res:Loc AdminCategoryHidden}" />
+                              <ComboBoxItem Tag="Internal" Content="{res:Loc AdminCategoryInternal}" />
+                              <ComboBoxItem Tag="Other" Content="{res:Loc AdminCategoryOther}" />
+                            </ComboBox>
+                            <Border Grid.Column="4" Height="33" CornerRadius="7" Padding="6,0" Background="{DynamicResource SettingsFieldBrush}">
+                              <TextBox Style="{StaticResource PanelTextBoxStyle}" FontFamily="Consolas" Text="{Binding Target, UpdateSourceTrigger=PropertyChanged}" Tag="{res:Loc AdminRuleTarget}" />
+                            </Border>
+                            <Button Grid.Column="8" Style="{StaticResource SettingsButtonStyle}" Padding="6,2" ToolTip="{res:Loc AdminMacroRemove}" Click="OnRuleRemoveClick">
+                              <theme:Icon Glyph="trash" Size="12" />
+                            </Button>
+                          </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Style="{StaticResource SettingsButtonStyle}" HorizontalAlignment="Left" Margin="0,6,0,0" Content="{res:Loc AdminRuleAdd}" Click="OnTransferAddClick" />
+                <theme:SettingsNote Text="{res:Loc AdminTransferNote}" />
               </theme:SettingsSection>
             </StackPanel>
             <StackPanel Visibility="{Binding ShowsIncomingGuard, Converter={StaticResource BoolToVisibility}}">

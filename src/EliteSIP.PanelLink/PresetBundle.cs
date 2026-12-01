@@ -46,6 +46,32 @@ public sealed record PresetBundle
     /// <summary>Правило: что искать в имени звонящего и как это показать.</summary>
     public sealed record QueueTitle(string Match, string Title);
 
+    /// <summary>
+    /// Общий фильтр входящих со своей ревизией. <c>null</c> — в файле его нет:
+    /// панель старше или фильтр ещё не заводили.
+    /// </summary>
+    public FilterBlock? CallFilter { get; init; }
+
+    /// <summary>
+    /// Блок фильтра. Действует только на машинах, чья предустановка есть в
+    /// <see cref="Presets"/>; пустой список — фильтр выключен у всех.
+    /// </summary>
+    public sealed record FilterBlock
+    {
+        public required int Revision { get; init; }
+
+        public required IReadOnlyList<string> Presets { get; init; }
+
+        public required IReadOnlyList<FilterRule> Rules { get; init; }
+    }
+
+    /// <summary>
+    /// Правило в том виде, в каком его прислал Spark: <c>match</c> —
+    /// <c>category</c>, <c>number</c> или <c>prefix</c>; <c>action</c> —
+    /// <c>reject</c>, <c>skip</c> или <c>silent</c>.
+    /// </summary>
+    public sealed record FilterRule(string Match, string Value, string Action, string Comment, DateTimeOffset? ExpiresAt);
+
     public sealed record Entry
     {
         /// <summary>
@@ -124,6 +150,7 @@ public sealed record PresetBundle
             GeneratedAt = WireJson.Timestamp(wire.GeneratedAt),
             Presets = entries,
             Queues = ParseQueues(wire.Queues),
+            CallFilter = ParseFilter(wire.CallFilter),
         };
     }
 
@@ -164,6 +191,58 @@ public sealed record PresetBundle
         return new QueueBlock { Revision = number, Titles = titles };
     }
 
+    /// <summary>Разбирает блок фильтра так же терпимо, как подписи раздач.</summary>
+    private static FilterBlock? ParseFilter(JsonElement filter)
+    {
+        if (filter.ValueKind is not JsonValueKind.Object
+            || !filter.TryGetProperty("revision", out var revision)
+            || !revision.TryGetInt32(out var number))
+        {
+            return null;
+        }
+
+        static string Text(JsonElement item, string name)
+            => item.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.String
+                ? value.GetString()!.Trim()
+                : string.Empty;
+
+        List<string> presets = [];
+        if (filter.TryGetProperty("presets", out var ids) && ids.ValueKind is JsonValueKind.Array)
+        {
+            presets.AddRange(ids.EnumerateArray()
+                .Where(id => id.ValueKind is JsonValueKind.String)
+                .Select(id => id.GetString()!.Trim())
+                .Where(id => id.Length > 0));
+        }
+
+        List<FilterRule> rules = [];
+        if (filter.TryGetProperty("rules", out var list) && list.ValueKind is JsonValueKind.Array)
+        {
+            foreach (var item in list.EnumerateArray())
+            {
+                if (item.ValueKind is not JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                var expires = Text(item, "expiresAt");
+                var rule = new FilterRule(
+                    Text(item, "match"),
+                    Text(item, "value"),
+                    Text(item, "action"),
+                    Text(item, "comment"),
+                    expires.Length > 0 && DateTimeOffset.TryParse(expires, System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.RoundtripKind, out var until) ? until : null);
+                if (rule.Match.Length > 0 && rule.Value.Length > 0 && rule.Action.Length > 0)
+                {
+                    rules.Add(rule);
+                }
+            }
+        }
+
+        return new FilterBlock { Revision = number, Presets = presets, Rules = rules };
+    }
+
     /// <summary>
     /// Своя запись в файле.
     /// </summary>
@@ -189,6 +268,9 @@ public sealed record PresetBundle
 
         [JsonPropertyName("queues")]
         public JsonElement Queues { get; init; }
+
+        [JsonPropertyName("callFilter")]
+        public JsonElement CallFilter { get; init; }
     }
 
     private sealed class WireEntry

@@ -53,6 +53,13 @@ internal static class Paths
     /// <summary>Отметка «поднять софтфон после установки». Внутри — версия.</summary>
     internal static string RelaunchMarker { get; } = Path.Combine(TrustedUpdates, "relaunch-pending");
 
+    /// <summary>
+    /// Софтфон был открыт в сеансе оператора, когда началась установка.
+    /// Без этой отметки после установки ничего не поднимается: закрытое
+    /// приложение оператор запускает сам.
+    /// </summary>
+    internal static string LaunchAfterInstall { get; } = Path.Combine(TrustedUpdates, "launch-after-install");
+
     /// <summary>Когда обновляльщик впервые увидел установленный выпуск. См. <see cref="Recovery"/>.</summary>
     internal static string InstalledSeen { get; } = Path.Combine(TrustedUpdates, "installed-seen");
 
@@ -259,6 +266,25 @@ internal static class Recovery
             && left.Major == right.Major
             && left.Minor == right.Minor
             && left.Build == right.Build;
+}
+
+/// <summary>Поднимать ли софтфон после установки.</summary>
+///
+/// <remarks>
+/// Только если оператор держал его открытым. Согласие на обновление закрывает
+/// приложение само, поэтому свежее согласие тоже означает «было открыто».
+/// Аварийная установка и закрытый софтфон после установки остаются закрытыми:
+/// запускает его оператор.
+/// </remarks>
+internal static class LaunchPolicy
+{
+    internal static readonly TimeSpan ConsentWindow = TimeSpan.FromMinutes(2);
+
+    internal static bool ShouldLaunchAfterInstall(bool appRunningInActiveSession, Consent? consent, DateTime nowUtc)
+        => appRunningInActiveSession
+            || (consent is { } given
+                && given.WrittenUtc <= nowUtc
+                && nowUtc - given.WrittenUtc <= ConsentWindow);
 }
 
 internal readonly record struct Consent(Version Version, DateTime WrittenUtc)

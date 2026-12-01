@@ -29,6 +29,7 @@ internal sealed class PresetService
     private readonly Func<AppSettings> _settings;
     private readonly Action<PresetBundle.Entry> _apply;
     private readonly Action<PresetBundle.QueueBlock>? _applyQueues;
+    private readonly Action<PresetBundle.FilterBlock>? _applyFilter;
     private readonly Func<bool> _isBlocked;
     private readonly Action<string> _log;
 
@@ -56,11 +57,13 @@ internal sealed class PresetService
         Action<PresetBundle.Entry> apply,
         Func<bool> isBlocked,
         Action<string> log,
-        Action<PresetBundle.QueueBlock>? applyQueues = null)
+        Action<PresetBundle.QueueBlock>? applyQueues = null,
+        Action<PresetBundle.FilterBlock>? applyFilter = null)
     {
         _settings = settings;
         _apply = apply;
         _applyQueues = applyQueues;
+        _applyFilter = applyFilter;
         _isBlocked = isBlocked;
         _log = log;
     }
@@ -237,6 +240,12 @@ internal sealed class PresetService
         if (bundle.Queues is { } queues && queues.Revision != panel.AppliedQueuesRevision)
         {
             _applyQueues?.Invoke(queues);
+        }
+
+        // Фильтр — так же: своя ревизия, от предустановки не зависит.
+        if (bundle.CallFilter is { } filter && filter.Revision != panel.AppliedCallFilterRevision)
+        {
+            _applyFilter?.Invoke(filter);
         }
 
         var entry = bundle.EntryOf(panel.PresetID);

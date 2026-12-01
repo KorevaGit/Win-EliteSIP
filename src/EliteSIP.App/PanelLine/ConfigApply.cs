@@ -80,6 +80,20 @@ internal static class ConfigApply
             settings.Panel.PresetName = config.PresetName;
         }
 
+        if (config.Transfer is { } transfer)
+        {
+            settings.AutoTransfer.IsServerManaged = true;
+            settings.AutoTransfer.IsEnabled = transfer.Enabled;
+            settings.AutoTransfer.Rules.Clear();
+            foreach (var rule in transfer.Rules)
+            {
+                if (Enum.TryParse<Incoming.CallRuleMatch>(rule.Match, ignoreCase: true, out var match))
+                {
+                    settings.AutoTransfer.Rules.Add(new CallRuleSetting { Match = match, Value = rule.Value, Target = rule.Target });
+                }
+            }
+        }
+
         ApplyAdminPassword(settings, config.AdminPassword, adminAccess, log);
         NoteWorkFormatLock(settings, config.WorkFormatLocked && site is not null ? config.WorkFormat : string.Empty, log);
 

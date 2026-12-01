@@ -1471,4 +1471,30 @@
   <data name="AdminIncomingShowWithdrawn" xml:space="preserve">
     <value>Показать снятую раздачу</value>
   </data>
+  <data name="AdminFilterTitle" xml:space="preserve"><value>Фильтр</value></data>
+  <data name="AdminTransferTitle" xml:space="preserve"><value>Автоперевод</value></data>
+  <data name="AdminFilterEnabled" xml:space="preserve"><value>Фильтровать входящие на этой машине</value></data>
+  <data name="AdminFilterNote" xml:space="preserve"><value>Только прямые вызовы: раздачи и звонки по сделке не фильтруются. Срабатывает первое подходящее правило. Номер вводится в любом виде — 89061993910, +7 906 199-39-10 и 9061993910 одно и то же; префикс — без 8 и +7, например 862 или 918123.</value></data>
+  <data name="AdminFilterManagedNote" xml:space="preserve"><value>Фильтр задан в Spark. Правка здесь действует до следующего изменения фильтра в Spark.</value></data>
+  <data name="AdminFilterBase" xml:space="preserve"><value>Базовый набор: городские — «занято»</value></data>
+  <data name="AdminRuleAdd" xml:space="preserve"><value>Добавить правило</value></data>
+  <data name="AdminTransferEnabled" xml:space="preserve"><value>Автоматически переводить вызовы с этих номеров</value></data>
+  <data name="AdminTransferNote" xml:space="preserve"><value>Вызов принимается и сразу переводится на указанный номер. Только прямые вызовы и не поверх идущего разговора; не удался перевод — вызов остаётся у сотрудника.</value></data>
+  <data name="AdminTransferManagedNote" xml:space="preserve"><value>Автоперевод сотрудника задан в Spark. Правка здесь действует до следующего изменения его карточки.</value></data>
+  <data name="AdminRuleNumber" xml:space="preserve"><value>Номер</value></data>
+  <data name="AdminRulePrefix" xml:space="preserve"><value>Префикс</value></data>
+  <data name="AdminRuleCategory" xml:space="preserve"><value>Категория</value></data>
+  <data name="AdminRuleValue" xml:space="preserve"><value>Номер или префикс</value></data>
+  <data name="AdminRuleComment" xml:space="preserve"><value>Комментарий</value></data>
+  <data name="AdminRuleTarget" xml:space="preserve"><value>Куда перевести</value></data>
+  <data name="AdminActionReject" xml:space="preserve"><value>Занято (486)</value></data>
+  <data name="AdminActionSkip" xml:space="preserve"><value>Не показывать (480)</value></data>
+  <data name="AdminActionSilent" xml:space="preserve"><value>Без звука</value></data>
+  <data name="AdminCategoryInternal" xml:space="preserve"><value>Внутренний</value></data>
+  <data name="AdminCategoryMobile" xml:space="preserve"><value>Мобильный РФ</value></data>
+  <data name="AdminCategoryLandline" xml:space="preserve"><value>Городской РФ</value></data>
+  <data name="AdminCategoryTollFree" xml:space="preserve"><value>8-800</value></data>
+  <data name="AdminCategoryInternational" xml:space="preserve"><value>Международный</value></data>
+  <data name="AdminCategoryHidden" xml:space="preserve"><value>Скрытый</value></data>
+  <data name="AdminCategoryOther" xml:space="preserve"><value>Прочее</value></data>
 </root>

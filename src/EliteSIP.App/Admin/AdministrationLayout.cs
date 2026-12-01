@@ -5,7 +5,7 @@ using EliteSIP.App.Panel;
 
 namespace EliteSIP.App.Admin;
 
-public enum AdminIncomingPage { Queues, Answer, Guard }
+public enum AdminIncomingPage { Queues, Answer, Guard, Filter, Transfer }
 public enum AdminSystemPage { Data, Access, Updates, Reset }
 
 /// <summary>Черновик профиля. Открытый пароль живёт только в защищённом окне управления.</summary>
@@ -116,7 +116,7 @@ public sealed partial class AdministrationViewModel
     {
         foreach (var property in new[] { nameof(SectionTitle), nameof(ShowsSystem), nameof(ShowsQueues),
             nameof(ShowsHistory), nameof(ShowsAccess), nameof(ShowsDiagnostics), nameof(ShowsMaintenance),
-            nameof(ShowsIncomingAnswer), nameof(ShowsIncomingGuard), nameof(ShowsReset), nameof(AccountError),
+            nameof(ShowsIncomingAnswer), nameof(ShowsIncomingGuard), nameof(ShowsIncomingFilter), nameof(ShowsIncomingTransfer), nameof(ShowsReset), nameof(AccountError),
             nameof(HasAccountError), nameof(CanSave), nameof(MobilePreview), nameof(IncomingPreviewTitle), nameof(AutoAnswerPreview),
             nameof(ShowsDigitExample), nameof(ShowsAnswerExample), nameof(ShowsAutomaticExample), nameof(PreviewDigits), nameof(AccessStatus) }) { NotifyChanged(property); }
     }

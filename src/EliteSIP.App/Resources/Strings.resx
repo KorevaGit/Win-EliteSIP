@@ -1493,4 +1493,30 @@
   <data name="AdminIncomingShowWithdrawn" xml:space="preserve">
     <value>Show a withdrawn call</value>
   </data>
+  <data name="AdminFilterTitle" xml:space="preserve"><value>Filter</value></data>
+  <data name="AdminTransferTitle" xml:space="preserve"><value>Auto transfer</value></data>
+  <data name="AdminFilterEnabled" xml:space="preserve"><value>Filter incoming calls on this machine</value></data>
+  <data name="AdminFilterNote" xml:space="preserve"><value>Direct calls only: queue distributions and deal calls are never filtered. The first matching rule wins. Numbers may be typed in any form; prefixes are national, without 8 or +7 (for example 862 or 918123).</value></data>
+  <data name="AdminFilterManagedNote" xml:space="preserve"><value>The filter is set in Spark. A change made here lasts until the filter is changed in Spark.</value></data>
+  <data name="AdminFilterBase" xml:space="preserve"><value>Base set: landlines get busy</value></data>
+  <data name="AdminRuleAdd" xml:space="preserve"><value>Add rule</value></data>
+  <data name="AdminTransferEnabled" xml:space="preserve"><value>Automatically transfer calls from these numbers</value></data>
+  <data name="AdminTransferNote" xml:space="preserve"><value>The call is answered and immediately transferred to the target. Direct calls only and never over an ongoing call; if the transfer fails the call stays with the employee.</value></data>
+  <data name="AdminTransferManagedNote" xml:space="preserve"><value>Auto transfer is set in Spark. A change made here lasts until the employee card changes in Spark.</value></data>
+  <data name="AdminRuleNumber" xml:space="preserve"><value>Number</value></data>
+  <data name="AdminRulePrefix" xml:space="preserve"><value>Prefix</value></data>
+  <data name="AdminRuleCategory" xml:space="preserve"><value>Category</value></data>
+  <data name="AdminRuleValue" xml:space="preserve"><value>Number or prefix</value></data>
+  <data name="AdminRuleComment" xml:space="preserve"><value>Comment</value></data>
+  <data name="AdminRuleTarget" xml:space="preserve"><value>Transfer to</value></data>
+  <data name="AdminActionReject" xml:space="preserve"><value>Busy (486)</value></data>
+  <data name="AdminActionSkip" xml:space="preserve"><value>Hide (480)</value></data>
+  <data name="AdminActionSilent" xml:space="preserve"><value>Silent</value></data>
+  <data name="AdminCategoryInternal" xml:space="preserve"><value>Internal</value></data>
+  <data name="AdminCategoryMobile" xml:space="preserve"><value>Russian mobile</value></data>
+  <data name="AdminCategoryLandline" xml:space="preserve"><value>Russian landline</value></data>
+  <data name="AdminCategoryTollFree" xml:space="preserve"><value>Toll-free</value></data>
+  <data name="AdminCategoryInternational" xml:space="preserve"><value>International</value></data>
+  <data name="AdminCategoryHidden" xml:space="preserve"><value>Hidden</value></data>
+  <data name="AdminCategoryOther" xml:space="preserve"><value>Other</value></data>
 </root>

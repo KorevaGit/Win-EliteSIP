@@ -519,6 +519,12 @@ public sealed class AppSettings : Observable
     /// <summary>Защита приёма вызова: этап W9. Правится только из «Управления».</summary>
     public IncomingCallSettings IncomingCall { get; init; } = new();
 
+    /// <summary>Общий фильтр входящих. Правится в Spark или в «Управлении».</summary>
+    public CallFilterSettings CallFilter { get; init; } = new();
+
+    /// <summary>Личный автоперевод сотрудника.</summary>
+    public AutoTransferSettings AutoTransfer { get; init; } = new();
+
     public MaintenanceSettings Maintenance { get; init; } = new();
 
     public SetupSettings Setup { get; init; } = new();
@@ -861,9 +867,11 @@ public sealed class AppSettings : Observable
         Watch(Dtmf.Macros);
         Watch(Queues.Queues);
         Watch(PortKnock.Steps);
+        Watch(CallFilter.Rules);
+        Watch(AutoTransfer.Rules);
         Watch(Profiles);
 
-        foreach (var section in new Observable[] { Account, Audio, Ringtone, Appearance, Dtmf, History, Admin, Pbx, Queues, IncomingCall, Maintenance, Credentials, Setup, Panel, PortKnock, Placement, IncomingPlacement })
+        foreach (var section in new Observable[] { Account, Audio, Ringtone, Appearance, Dtmf, History, Admin, Pbx, Queues, IncomingCall, CallFilter, AutoTransfer, Maintenance, Credentials, Setup, Panel, PortKnock, Placement, IncomingPlacement })
         {
             section.PropertyChanged += (_, _) => TrySave(onFailure);
         }

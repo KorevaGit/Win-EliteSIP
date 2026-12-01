@@ -171,6 +171,20 @@ public partial class AdministrationWindow : Window
         }
     }
 
+    private void OnFilterAddClick(object sender, RoutedEventArgs e) => Model.AddFilterRule();
+
+    private void OnFilterBaseClick(object sender, RoutedEventArgs e) => Model.AddBaseFilter();
+
+    private void OnTransferAddClick(object sender, RoutedEventArgs e) => Model.AddTransferRule();
+
+    private void OnRuleRemoveClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is CallRuleSetting rule)
+        {
+            Model.RemoveRule(rule);
+        }
+    }
+
     private void OnNewPasswordChanged(object sender, RoutedEventArgs e)
         => Model.NewPassword = NewPasswordField.Password;
 

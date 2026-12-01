@@ -62,6 +62,7 @@ public sealed class PanelSettings : Observable
     private string? _protectedMachineKey;
     private int _appliedConfigRevision;
     private int _appliedQueuesRevision;
+    private int _appliedCallFilterRevision;
     private string _sentSupportRequest = string.Empty;
     private string _appliedConfigFingerprint = string.Empty;
     private bool _machineKeyRegistered;
@@ -334,6 +335,13 @@ public sealed class PanelSettings : Observable
     {
         get => _appliedQueuesRevision;
         set => Set(ref _appliedQueuesRevision, value);
+    }
+
+    /// <summary>Ревизия применённого общего фильтра. Ноль — не применялся.</summary>
+    public int AppliedCallFilterRevision
+    {
+        get => _appliedCallFilterRevision;
+        set => Set(ref _appliedCallFilterRevision, value);
     }
 
     /// <summary>Ревизия применённой конфигурации — заголовок <c>X-EliteSIP-Config</c>.</summary>

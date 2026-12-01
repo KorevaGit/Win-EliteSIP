@@ -735,6 +735,39 @@ public sealed class PhoneService : IDisposable
             }
         });
 
+        // Фильтр и автоперевод — только для прямых вызовов: в раздаче номер
+        // принадлежит сотруднику, переведшему лид, а звонок по сделке набрала
+        // сама АТС для этого менеджера. Общий фильтр — раньше личного
+        // автоперевода: блокировку спама личное правило обходить не вправе.
+        var silent = false;
+        if (subject.Kind is IncomingCallKind.Caller)
+        {
+            if (_settings.CallFilter.IsActiveFor(_settings.Panel.PresetID)
+                && CallRules.Filter(_settings.CallFilter.ToRules(), call.CallerNumber, DateTimeOffset.Now) is { } rule)
+            {
+                if (rule.Action is CallFilterAction.Silent)
+                {
+                    silent = true;
+                    _log($"входящий от {call.DisplayNumber}: фильтр — без звука");
+                }
+                else
+                {
+                    _ = FilterOutAsync(call, rule.Action);
+                    return;
+                }
+            }
+
+            if (!IsCallActive
+                && _settings.AutoTransfer.IsEnabled
+                && CallRules.TransferTarget(_settings.AutoTransfer.ToRules(), call.CallerNumber) is { } target)
+            {
+                _log($"входящий от {call.DisplayNumber}: автоперевод на {target}");
+                _sounds.StopRingback();
+                _ = AnswerAndTransferAsync(call, target);
+                return;
+            }
+        }
+
         // Автоподъём (с 0.1.61, как на macOS): режим разрешает — трубка
         // снимается сразу, без мелодии и окна входящего. Не поверх идущего
         // разговора: там снятие трубки поставило бы собеседника на удержание
@@ -769,7 +802,58 @@ public sealed class PhoneService : IDisposable
                 Answered?.Invoke();
                 _ = AnswerAsync(call);
             },
-            onDecline: () => _ = DeclineAsync(call));
+            onDecline: () => _ = DeclineAsync(call),
+            silent);
+    }
+
+    /// <summary>Отказ по общему фильтру: 486 — «занято», 480 — очередь сразу идёт дальше.</summary>
+    private async Task FilterOutAsync(SipIncomingCall call, CallFilterAction action)
+    {
+        if (_agent is not SipUserAgent agent)
+        {
+            return;
+        }
+
+        var (status, reason, outcome) = action is CallFilterAction.Skip
+            ? (480, "отфильтрован: не показан", CallOutcome.NoAnswer)
+            : (486, "отфильтрован: отклонён", CallOutcome.Busy);
+        _log($"входящий от {call.DisplayNumber}: фильтр — {status}");
+        await agent.RejectIncomingCallAsync(call.CallId, status).ConfigureAwait(true);
+
+        if (_records.Remove(call.CallId, out var record))
+        {
+            _history.Finish(record.Id, reason, outcome);
+            ClientEventLog.Shared.CallFinished(call.CallId, reason, failed: false);
+        }
+    }
+
+    /// <summary>Автоперевод: трубка снимается и вызов сразу переводится вслепую.</summary>
+    ///
+    /// <remarks>
+    /// Не удался перевод — вызов остаётся у оператора, и панель выходит
+    /// вперёд: снятая без человека трубка обязана быть видна.
+    /// </remarks>
+    private async Task AnswerAndTransferAsync(SipIncomingCall call, string target)
+    {
+        await AnswerAsync(call).ConfigureAwait(true);
+        if (_lines is not LineController lines || !_records.TryGetValue(call.CallId, out var record))
+        {
+            return;
+        }
+
+        var result = await Task.Run(() => lines.TransferAsync(call.CallId, target)).ConfigureAwait(true);
+        if (result.Succeeded)
+        {
+            _history.MarkTransferred(record.Id);
+            _log($"автоперевод на {target} выполнен");
+        }
+        else
+        {
+            _log($"автоперевод на {target} не удался: {result.Reason}");
+            Answered?.Invoke();
+        }
+
+        SyncLines();
     }
 
     /// <summary>Принимает вызов: 200 OK с нашим SDP и подъём медиа.</summary>

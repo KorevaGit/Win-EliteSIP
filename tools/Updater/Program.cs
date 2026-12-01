@@ -56,6 +56,12 @@ if (args.Contains("--relaunch"))
     // установщик выйдет.
     WaitForSetupToExit(TimeSpan.FromMinutes(2));
     ConfirmUpdate();
+    if (!File.Exists(Paths.LaunchAfterInstall))
+    {
+        log.Write($"выпуск {InstalledVersion()} установлен; софтфон до установки был закрыт — не поднимаю");
+        TryDelete(Paths.RelaunchMarker);
+        return 0;
+    }
 
     // `--after-setup`: установщика мы уже дождались, и второй раз ждать его
     // приложению незачем — это были лишние секунды перед панелью.
@@ -63,6 +69,7 @@ if (args.Contains("--relaunch"))
     {
         log.Write($"выпуск {InstalledVersion()} установлен, приложение поднято в сеансе оператора");
         TryDelete(Paths.RelaunchMarker);
+        TryDelete(Paths.LaunchAfterInstall);
     }
     else
     {
@@ -219,9 +226,21 @@ async Task<int> RunAsync()
     }
     await File.WriteAllTextAsync(Paths.RelaunchMarker, manifest.Version.ToString(3)).ConfigureAwait(false);
 
+    // Поднимать после установки только то, что оператор держал открытым.
+    if (LaunchPolicy.ShouldLaunchAfterInstall(
+        UserSession.IsRunningInActiveSession("EliteSIP.App"), pending, DateTime.UtcNow))
+    {
+        await File.WriteAllTextAsync(Paths.LaunchAfterInstall, manifest.Version.ToString(3)).ConfigureAwait(false);
+    }
+    else
+    {
+        TryDelete(Paths.LaunchAfterInstall);
+    }
+
     if (!HandOverToInstallTask(trusted, manifest.Version))
     {
         TryDelete(Paths.RelaunchMarker);
+        TryDelete(Paths.LaunchAfterInstall);
         return 1;
     }
 
@@ -297,6 +316,7 @@ void RelaunchIfPending()
     if (DateTime.UtcNow - File.GetLastWriteTimeUtc(Paths.RelaunchMarker) > TimeSpan.FromDays(1))
     {
         TryDelete(Paths.RelaunchMarker);
+        TryDelete(Paths.LaunchAfterInstall);
         return;
     }
 
@@ -313,6 +333,7 @@ void RelaunchIfPending()
     if (UserSession.IsRunningInActiveSession("EliteSIP.App"))
     {
         TryDelete(Paths.RelaunchMarker);
+        TryDelete(Paths.LaunchAfterInstall);
         return;
     }
 
@@ -323,11 +344,19 @@ void RelaunchIfPending()
         return;
     }
 
+    if (!File.Exists(Paths.LaunchAfterInstall))
+    {
+        log.Write($"выпуск {installed} стоит; софтфон до установки был закрыт — не поднимаю");
+        TryDelete(Paths.RelaunchMarker);
+        return;
+    }
+
     var exe = Path.Combine(AppContext.BaseDirectory, "EliteSIP.App.exe");
     if (UserSession.TryStartInActiveSession(exe, out var reason))
     {
         log.Write($"выпуск {installed} стоит, софтфона не было — поднят на такте задачи");
         TryDelete(Paths.RelaunchMarker);
+        TryDelete(Paths.LaunchAfterInstall);
     }
     else
     {

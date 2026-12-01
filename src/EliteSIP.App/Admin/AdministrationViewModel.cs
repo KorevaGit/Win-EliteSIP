@@ -769,6 +769,7 @@ public sealed partial class AdministrationViewModel : Observable
             : RemoteAddress;
 
         _settings.IncomingCall.CopyFrom(Guard);
+        SaveRouting();
 
         _settings.Maintenance.LogToFile = LogToFile;
         _settings.Maintenance.LogsSipTrace = LogsSipTrace;
@@ -869,6 +870,7 @@ public sealed partial class AdministrationViewModel : Observable
         _macroHeight = _settings.Dtmf.MacroHeight;
         _macroHeightIsManual = _settings.Dtmf.MacroHeightIsManual;
         Guard.CopyFrom(_settings.IncomingCall);
+        RevertRouting();
 
         _historyIsEnabled = _settings.History.IsEnabled;
         _historyAgeInDays = _settings.History.MaximumAgeInDays;

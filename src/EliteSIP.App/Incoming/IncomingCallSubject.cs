@@ -219,19 +219,18 @@ public sealed record IncomingCallSubject
     /// видели мобильные лидов. Маска не зависит ни от какого разбора.
     ///
     /// Мобильный узнаётся по коду: одиннадцать цифр, страна 7 или 8, следующая —
-    /// 9. Городские (74952…) под правило не попадают: их показывают в CRM
+    /// 9; или десять цифр с 9 в начале — так АТС присылает номер без 7/8. Городские (74952…) под правило не попадают: их показывают в CRM
     /// открыто. Звёздочек ровно столько, сколько скрыто цифр, — маска не должна
     /// врать про длину номера.
     /// </remarks>
     public static string? Masked(string number)
     {
-        var digits = Digits(number);
-        if (digits.Length != 11 || digits[0] is not ('7' or '8') || digits[1] != '9')
+        if (CallRules.Categorize(number) is not NumberCategory.Mobile)
         {
             return null;
         }
 
-        return "+7" + new string('*', digits.Length - 1);
+        return "+7" + new string('*', 10);
     }
 
     /// <summary>Только цифры и служебные знаки.</summary>

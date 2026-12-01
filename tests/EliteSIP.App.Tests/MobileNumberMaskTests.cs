@@ -17,6 +17,14 @@ public sealed class MobileNumberMaskTests
     private const string Own = "176";
     private const string Mobile = "89181234567";
 
+    [Theory]
+    [InlineData("9061993910", "+7**********")]
+    [InlineData("+79061993910", "+7**********")]
+    [InlineData("4996719746", null)]
+    [InlineData("176", null)]
+    public void Маска_узнаёт_мобильный_и_без_7_или_8(string number, string? expected)
+        => Assert.Equal(expected, IncomingCallSubject.Masked(number));
+
     [Fact]
     public void По_умолчанию_мобильные_скрыты()
         => Assert.True(new IncomingCallSettings().MasksMobileNumbers);

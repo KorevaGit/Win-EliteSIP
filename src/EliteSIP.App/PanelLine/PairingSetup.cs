@@ -34,7 +34,7 @@ internal static class PairingSetup
     private static readonly TimeSpan ConfigRetryDelay = TimeSpan.FromSeconds(2);
 
     /// <summary>Что забрано с сервера: конфигурация и, если нашлась, предустановка.</summary>
-    internal sealed record Fetched(MachineConfig Config, PresetBundle.Entry? Preset, PresetBundle.QueueBlock? Queues = null);
+    internal sealed record Fetched(MachineConfig Config, PresetBundle.Entry? Preset, PresetBundle.QueueBlock? Queues = null, PresetBundle.FilterBlock? CallFilter = null);
 
     /// <summary>Забирает конфигурацию и предустановку.</summary>
     ///
@@ -69,6 +69,7 @@ internal static class PairingSetup
         // предустановка подтянется первым же опросом.
         PresetBundle.Entry? preset = null;
         PresetBundle.QueueBlock? queues = null;
+        PresetBundle.FilterBlock? filter = null;
         if (config.PresetID.Length > 0
             && Provisioning.Current?.Updates?.PresetsUrl() is { } presetsUrl
             && await GetAsync(presetsUrl, installationID, channelKey, cancellation).ConfigureAwait(false) is { } bundle)
@@ -78,6 +79,7 @@ internal static class PairingSetup
                 var verified = PresetBundle.Verified(bundle, publicKey);
                 preset = verified.EntryOf(config.PresetID);
                 queues = verified.Queues;
+                filter = verified.CallFilter;
             }
             catch (PanelLinkException)
             {
@@ -86,7 +88,7 @@ internal static class PairingSetup
             }
         }
 
-        return new Fetched(config, preset, queues);
+        return new Fetched(config, preset, queues, filter);
     }
 
     /// <summary>
@@ -118,6 +120,11 @@ internal static class PairingSetup
         if (fetched.Queues is { } queues)
         {
             settings.Apply(queues);
+        }
+
+        if (fetched.CallFilter is { } filter)
+        {
+            settings.Apply(filter);
         }
 
         settings.Apply(fetched.Config, adminAccess, log);

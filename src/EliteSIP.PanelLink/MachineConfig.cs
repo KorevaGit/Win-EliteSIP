@@ -79,6 +79,17 @@ public sealed record MachineConfig
     /// </summary>
     public IReadOnlyList<Line> Lines { get; init; } = [];
 
+    /// <summary>
+    /// Личный автоперевод сотрудника. <c>null</c> — Spark поля не прислал
+    /// (старше этой сборки), и местную настройку трогать нельзя.
+    /// </summary>
+    public AutoTransfer? Transfer { get; init; }
+
+    /// <summary>Автоперевод: <c>match</c> — <c>category</c>, <c>number</c> или <c>prefix</c>.</summary>
+    public sealed record AutoTransfer(bool Enabled, IReadOnlyList<TransferRule> Rules);
+
+    public sealed record TransferRule(string Match, string Value, string Target);
+
     /// <summary>Номер из списка <c>lines</c>.</summary>
     public sealed record Line(string ID, string Number, string SipPassword, string Label);
 
@@ -104,6 +115,16 @@ public sealed record MachineConfig
         if (WorkFormatLocked)
         {
             text.Append("work_format_locked\n");
+        }
+
+        // Только присланный: отпечаток прежних конфигураций не должен смениться.
+        if (Transfer is { } transfer)
+        {
+            text.Append("auto_transfer ").Append(transfer.Enabled ? '1' : '0').Append('\n');
+            foreach (var rule in transfer.Rules)
+            {
+                text.Append(rule.Match).Append('\t').Append(rule.Value).Append('\t').Append(rule.Target).Append('\n');
+            }
         }
 
         foreach (var line in Lines)
@@ -239,6 +260,13 @@ public sealed record MachineConfig
             PresetID = content.PresetID?.Trim() ?? string.Empty,
             PresetName = content.PresetName?.Trim() ?? string.Empty,
             AdminPassword = content.AdminPassword ?? string.Empty,
+            Transfer = content.AutoTransfer is { } transfer
+                ? new AutoTransfer(
+                    transfer.Enabled ?? false,
+                    [.. (transfer.Rules ?? [])
+                        .Where(rule => !string.IsNullOrWhiteSpace(rule.Value) && !string.IsNullOrWhiteSpace(rule.Target))
+                        .Select(rule => new TransferRule(rule.Match?.Trim() ?? "number", rule.Value!.Trim(), rule.Target!.Trim()))])
+                : null,
             Lines = content.Lines is null
                 ? []
                 : [.. content.Lines
@@ -349,6 +377,30 @@ public sealed record MachineConfig
 
         [JsonPropertyName("lines")]
         public List<WireLine>? Lines { get; init; }
+
+        [JsonPropertyName("auto_transfer")]
+        public WireTransfer? AutoTransfer { get; init; }
+    }
+
+    private sealed class WireTransfer
+    {
+        [JsonPropertyName("enabled")]
+        public bool? Enabled { get; init; }
+
+        [JsonPropertyName("rules")]
+        public List<WireTransferRule>? Rules { get; init; }
+    }
+
+    private sealed class WireTransferRule
+    {
+        [JsonPropertyName("match")]
+        public string? Match { get; init; }
+
+        [JsonPropertyName("value")]
+        public string? Value { get; init; }
+
+        [JsonPropertyName("target")]
+        public string? Target { get; init; }
     }
 
     private sealed class WireLine

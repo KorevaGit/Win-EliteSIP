@@ -74,7 +74,7 @@ internal sealed class PanelLineHost : IDisposable
         _dispatcher = Dispatcher.CurrentDispatcher;
         _workFormatSync = new WorkFormatSync(settings.Panel, SendWorkFormatRequestAsync, log);
 
-        _presets = new PresetService(() => _settings, ApplyPreset, isBlocked, log, ApplyQueues);
+        _presets = new PresetService(() => _settings, ApplyPreset, isBlocked, log, ApplyQueues, ApplyCallFilter);
         _presets.NoteContact = () => _settings.Panel.LastContactAt = DateTimeOffset.UtcNow;
 
         _machine = new MachineService(
@@ -533,6 +533,14 @@ internal sealed class PanelLineHost : IDisposable
     {
         _settings.Apply(queues);
         _log($"подписи раздач применены: ревизия {queues.Revision}, правил {queues.Titles.Count}");
+        StateChanged?.Invoke();
+    }
+
+    private void ApplyCallFilter(PresetBundle.FilterBlock filter)
+    {
+        _settings.Apply(filter);
+        _log($"фильтр входящих применён: ревизия {filter.Revision}, правил {filter.Rules.Count}, "
+            + $"для этой машины {(_settings.CallFilter.IsActiveFor(_settings.Panel.PresetID) ? "включён" : "выключен")}");
         StateChanged?.Invoke();
     }
 
