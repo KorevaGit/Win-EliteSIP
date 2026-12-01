@@ -33,7 +33,7 @@ public static class HistoryFilters
         HistoryFilter.All => null,
         HistoryFilter.Incoming => "direction = 0",
         HistoryFilter.Outgoing => "direction = 1",
-        HistoryFilter.Missed => "direction = 0 AND answered_at IS NULL",
+        HistoryFilter.Missed => "direction = 0 AND answered_at IS NULL AND (outcome_code IS NULL OR outcome_code <> 8)",
         _ => null,
     };
 }

@@ -6,6 +6,22 @@ namespace EliteSIP.SipCore;
 /// <summary>Входящая сторона: чужие запросы, входящий звонок и ответы на них.</summary>
 public sealed partial class SipUserAgent
 {
+    private Func<SipInboundScreening, int?>? _screenIncoming;
+
+    /// <summary>
+    /// Отсев входящих до ответа: 480, 486 или 603 — отказать сразу, иначе — пропустить.
+    /// </summary>
+    ///
+    /// <remarks>
+    /// Зовётся на потоке приёма SIP, поэтому обязан быть быстрым и читать
+    /// неизменяемый снимок правил, а не живые настройки.
+    /// </remarks>
+    public Func<SipInboundScreening, int?>? ScreenIncoming
+    {
+        get => Volatile.Read(ref _screenIncoming);
+        set => Volatile.Write(ref _screenIncoming, value);
+    }
+
     /// <summary>
     /// Принимает входящий INVITE и поднимает шум наверх.
     ///
@@ -49,6 +65,31 @@ public sealed partial class SipUserAgent
             await RespondToInviteQuietlyAsync(request, MakeSimpleResponse(request, 481)).ConfigureAwait(false);
             Log(SipLogLevel.Warning, "<- повторный INVITE с чужими тегами, ответили 481");
             return;
+        }
+
+        // Отсев спама — раньше «занято» и до того, как вызов заведён: отсечённый
+        // вызов не должен занимать линию ни на миг. Иначе настоящий вызов,
+        // пришедший, пока спам ждёт решения приложения, получил бы 486.
+        if (Volatile.Read(ref _screenIncoming) is { } screen && request.CallId is string screenedId)
+        {
+            NameAddress? caller = request.From;
+            int? verdict = null;
+            try
+            {
+                verdict = screen(new SipInboundScreening(caller?.Uri.User ?? string.Empty, caller?.DisplayName, RequestsAutoAnswer(request)));
+            }
+            catch (Exception error)
+            {
+                Log(SipLogLevel.Warning, $"отсев входящего упал, вызов пропущен: {error.Message}");
+            }
+
+            if (verdict is int status && status is 480 or 486 or 603)
+            {
+                await RespondToInviteQuietlyAsync(request, MakeSimpleResponse(request, status)).ConfigureAwait(false);
+                Log(SipLogLevel.Info, $"<- INVITE от {caller?.Uri.User}, отсечён фильтром: {status.ToString(CultureInfo.InvariantCulture)}");
+                _events.TryWrite(new SipUserAgentEvent.IncomingScreened(screenedId, caller?.Uri.User ?? string.Empty, caller?.DisplayName, status));
+                return;
+            }
         }
 
         // Свободные линии заводит только оператор — консультацией или третьим

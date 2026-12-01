@@ -58,6 +58,12 @@ public enum CallOutcome
 
     /// <summary>Всё остальное. Код ответа остаётся в <c>EndReason</c> и в журнале.</summary>
     Failed = 7,
+
+    /// <summary>
+    /// Отсечён фильтром входящих: менеджер его не видел. В истории такие
+    /// вызовы собраны в стопку по номеру за день, а не строкой каждый.
+    /// </summary>
+    Filtered = 8,
 }
 
 /// <summary>Словарь исходов: слово для строки и перевод кода ответа SIP.</summary>
@@ -78,6 +84,7 @@ public static class CallOutcomes
         CallOutcome.NoAnswer => Resources.PackageStrings.Get("OutcomeNoAnswer"),
         CallOutcome.UnknownNumber => Resources.PackageStrings.Get("OutcomeUnknownNumber"),
         CallOutcome.Declined => Resources.PackageStrings.Get("OutcomeDeclined"),
+        CallOutcome.Filtered => Resources.PackageStrings.Get("OutcomeFiltered"),
         _ => Resources.PackageStrings.Get("OutcomeFailed"),
     };
 

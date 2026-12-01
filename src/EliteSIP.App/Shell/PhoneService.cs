@@ -163,6 +163,19 @@ public sealed class PhoneService : IDisposable
         QueueTitles.Use(_settings.Queues.Queues);
         _settings.Queues.Queues.CollectionChanged += (_, _) => QueueTitles.Use(_settings.Queues.Queues);
 
+        // Фильтр входящих — тем же снимком: его читает поток приёма SIP.
+        RefreshScreen();
+        _settings.CallFilter.PropertyChanged += (_, _) => RefreshScreen();
+        _settings.CallFilter.Rules.CollectionChanged += (_, _) => RefreshScreen();
+        _settings.Panel.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName is nameof(PanelSettings.PresetID))
+            {
+                RefreshScreen();
+            }
+        };
+        _settings.Account.PropertyChanged += (_, _) => RefreshScreen();
+
         // Такт статусов: раз в секунду, в потоке окна — статусы читают записи
         // звонков, а те живут там же. Работы на такте — сравнить пару
         // счётчиков, так что держать его включённым весь день дешевле, чем
@@ -471,7 +484,10 @@ public sealed class PhoneService : IDisposable
             sipAccount,
             new DigestAuthentication.Credentials(sipAccount.EffectiveAuthUsername, password),
             _transport,
-            pathOpener: _knocker);
+            pathOpener: _knocker)
+        {
+            ScreenIncoming = Screen,
+        };
 
         // Тракт поднимается на настройках оператора, а не на значениях по
         // умолчанию.
@@ -720,7 +736,6 @@ public sealed class PhoneService : IDisposable
         _history.Begin(record);
         _records[call.CallId] = record;
         ClientEventLog.Shared.CallStarted(call.CallId, incoming: true, record.Number, record.DisplayName, record.WasDistribution);
-        IncomingOffered?.Invoke();
 
         // Следим за завершением и при автоподъёме: его ветка ниже выходит
         // без окна. Иначе BYE/CANCEL закрывает SIP-диалог, но линия, звук
@@ -756,7 +771,14 @@ public sealed class PhoneService : IDisposable
                     return;
                 }
             }
+        }
 
+        // Только то, что менеджер увидит: отсечённый фильтром вызов не должен
+        // даже закрыть предложение обновиться.
+        IncomingOffered?.Invoke();
+
+        if (subject.Kind is IncomingCallKind.Caller)
+        {
             if (!IsCallActive
                 && _settings.AutoTransfer.IsEnabled
                 && CallRules.TransferTarget(_settings.AutoTransfer.ToRules(), call.CallerNumber) is { } target)
@@ -806,6 +828,64 @@ public sealed class PhoneService : IDisposable
             silent);
     }
 
+    /// <summary>Неизменяемый снимок фильтра для потока приёма SIP.</summary>
+    private sealed record CallScreen(IReadOnlyList<CallFilterRule> Rules, string OwnNumber);
+
+    private volatile CallScreen? _screen;
+
+    private void RefreshScreen()
+        => _screen = _settings.CallFilter.IsActiveFor(_settings.Panel.PresetID)
+            ? new CallScreen(_settings.CallFilter.ToRules(), _settings.Account.Username)
+            : null;
+
+    /// <summary>
+    /// Отказ спаму прямо в агенте: до того как вызов заведён, без потока окна.
+    /// </summary>
+    ///
+    /// <remarks>
+    /// Так отсечённый вызов не занимает линию ни на миг: настоящий вызов,
+    /// пришедший следом, не получит «занято», а менеджер не увидит ничего —
+    /// ни карточки, ни звонка, ни закрывшегося окна обновления. «Без звука»
+    /// здесь не решается: такой вызов карточку показывает.
+    /// </remarks>
+    private int? Screen(SipInboundScreening offer)
+    {
+        if (_screen is not { } screen
+            || IncomingCallSubject.Classify(offer.CallerNumber, offer.CallerName, offer.RequestsAutoAnswer, screen.OwnNumber, false).Kind
+                is not IncomingCallKind.Caller)
+        {
+            return null;
+        }
+
+        return CallRules.Filter(screen.Rules, offer.CallerNumber, DateTimeOffset.Now)?.Action switch
+        {
+            CallFilterAction.Reject => 486,
+            CallFilterAction.Skip => 480,
+            _ => null,
+        };
+    }
+
+    /// <summary>Отсечённый агентом вызов — в историю, где он ляжет в стопку дня.</summary>
+    private void RecordScreened(SipUserAgentEvent.IncomingScreened screened)
+    {
+        var record = new CallRecord
+        {
+            CallId = screened.CallId,
+            Direction = CallDirection.Incoming,
+            Number = screened.CallerNumber,
+            DisplayName = screened.CallerName,
+            ProfileId = _settings.Account.ProfileId,
+            SipLogin = _settings.Account.Username,
+        };
+
+        var reason = screened.Status == 480 ? "отфильтрован: не показан" : "отфильтрован: отклонён";
+        _history.Begin(record);
+        _history.Finish(record.Id, reason, CallOutcome.Filtered);
+        ClientEventLog.Shared.CallStarted(screened.CallId, incoming: true, record.Number, record.DisplayName, false);
+        ClientEventLog.Shared.CallFinished(screened.CallId, reason, failed: false);
+        _log($"входящий от {screened.CallerNumber}: фильтр — {screened.Status}, менеджер не видел");
+    }
+
     /// <summary>Отказ по общему фильтру: 486 — «занято», 480 — очередь сразу идёт дальше.</summary>
     private async Task FilterOutAsync(SipIncomingCall call, CallFilterAction action)
     {
@@ -814,15 +894,15 @@ public sealed class PhoneService : IDisposable
             return;
         }
 
-        var (status, reason, outcome) = action is CallFilterAction.Skip
-            ? (480, "отфильтрован: не показан", CallOutcome.NoAnswer)
-            : (486, "отфильтрован: отклонён", CallOutcome.Busy);
+        var (status, reason) = action is CallFilterAction.Skip
+            ? (480, "отфильтрован: не показан")
+            : (486, "отфильтрован: отклонён");
         _log($"входящий от {call.DisplayNumber}: фильтр — {status}");
         await agent.RejectIncomingCallAsync(call.CallId, status).ConfigureAwait(true);
 
         if (_records.Remove(call.CallId, out var record))
         {
-            _history.Finish(record.Id, reason, outcome);
+            _history.Finish(record.Id, reason, CallOutcome.Filtered);
             ClientEventLog.Shared.CallFinished(call.CallId, reason, failed: false);
         }
     }
@@ -1279,6 +1359,10 @@ public sealed class PhoneService : IDisposable
                             ClientEventLog.Shared.NoteError(log.Message);
                         }
 
+                        break;
+
+                    case SipUserAgentEvent.IncomingScreened screened:
+                        await _dispatcher.InvokeAsync(() => RecordScreened(screened));
                         break;
 
                     case SipUserAgentEvent.IncomingCall incoming:

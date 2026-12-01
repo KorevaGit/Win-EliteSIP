@@ -249,6 +249,44 @@ public sealed class IncomingCallTests
     }
 
     [Fact]
+    public async Task Спам_отсекается_сразу_и_не_занимает_линию()
+    {
+        ScriptedSipServer server = AcceptingServer();
+        using SipUserAgent agent = await RegisteredAgentAsync(server);
+        agent.ScreenIncoming = offer => offer.CallerNumber == "4996719746" ? 480 : null;
+        var screened = Task.Run(async () =>
+        {
+            await foreach (SipUserAgentEvent value in agent.Events)
+            {
+                if (value is SipUserAgentEvent.IncomingScreened spam)
+                {
+                    return spam;
+                }
+            }
+            return null;
+        });
+
+        server.Inject(MakeInvite("spam-1", from: "<sip:4996719746@172.17.0.2>;tag=sp1", branch: "z9hG4bKspam1"));
+        var spam = await screened.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(("spam-1", 480), (spam?.CallId, spam?.Status));
+
+        // Настоящий вызов сразу за спамом — не «занято»: спам линию не держал.
+        Task<SipIncomingCall?> pending = AwaitIncomingCallAsync(agent);
+        server.Inject(MakeInvite("real-1", from: "<sip:9061993910@172.17.0.2>;tag=rl1", branch: "z9hG4bKreal1"));
+        Assert.Equal("real-1", (await pending.WaitAsync(TimeSpan.FromSeconds(3)))?.CallId);
+
+        // И спам поверх звонящего настоящего — тоже отсев, а не «занято» от линии.
+        server.Inject(MakeInvite("spam-2", from: "<sip:4996719746@172.17.0.2>;tag=sp2", branch: "z9hG4bKspam2"));
+        Assert.True(await TestSupport.WaitUntilAsync(() => server.SentResponses.Any(r => r.CallId == "spam-2")));
+        List<SipResponse> responses = [.. InviteResponses(server)];
+        await agent.StopAsync();
+
+        Assert.Equal([480], responses.Where(r => r.CallId == "spam-1").Select(r => r.StatusCode));
+        Assert.Equal([480], responses.Where(r => r.CallId == "spam-2").Select(r => r.StatusCode));
+        Assert.DoesNotContain(responses, r => r.CallId == "real-1" && r.StatusCode >= 300);
+    }
+
+    [Fact]
     public async Task Вторая_линия_получает_486_а_не_молчание()
     {
         ScriptedSipServer server = AcceptingServer();

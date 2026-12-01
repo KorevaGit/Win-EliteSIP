@@ -83,4 +83,5 @@
   <data name="UnknownNumber" xml:space="preserve">
     <value>unknown number</value>
   </data>
+  <data name="OutcomeFiltered" xml:space="preserve"><value>spam</value></data>
 </root>

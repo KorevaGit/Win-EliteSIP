@@ -23,6 +23,12 @@ public abstract record SipUserAgentEvent
     public sealed record IncomingCall(SipIncomingCall Call) : SipUserAgentEvent;
 
     /// <summary>
+    /// Входящий отсечён <see cref="SipUserAgent.ScreenIncoming"/>: отказ уже
+    /// ушёл, линию он не занимал. Наверх — только чтобы записать.
+    /// </summary>
+    public sealed record IncomingScreened(string CallId, string CallerNumber, string? CallerName, int Status) : SipUserAgentEvent;
+
+    /// <summary>
     /// Запрос, на который мы ответили отказом, потому что он не поддерживается.
     /// Нужен, чтобы такие вещи было видно, а не только в журнале.
     /// </summary>

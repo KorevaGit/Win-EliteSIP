@@ -304,6 +304,27 @@
                   -->
                   <TextBlock Text="{Binding Title}" Margin="14,18,14,6" FontSize="17" FontWeight="SemiBold" Visibility="{Binding IsToday, Converter={StaticResource NotBoolToVisibility}}" />
 
+                  <!-- Спам дня: номер и число повторений в кружке; не разворачивается. -->
+                  <StackPanel Margin="14,4,14,6" ToolTip="{res:Loc HistorySpamTooltip}">
+                    <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding Spam.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+                    <TextBlock Text="{res:Loc HistorySpamTitle}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                    <ItemsControl ItemsSource="{Binding Spam}">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type history:SpamPile}">
+                          <Border Margin="0,0,6,6" Padding="10,4,4,4" CornerRadius="14" Background="{DynamicResource SurfaceBrush}">
+                            <StackPanel Orientation="Horizontal">
+                              <TextBlock Text="{Binding Shown}" FontFamily="Consolas" FontSize="13" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                              <Border Margin="8,0,0,0" MinWidth="20" Height="20" CornerRadius="10" Padding="5,0" Background="{DynamicResource HistoryMissedBrush}">
+                                <TextBlock Text="{Binding Count}" FontSize="11" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                              </Border>
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+
                   <!-- Тонкие линии разделяют записи; даты старых дней выделены отдельно. -->
                   <ItemsControl ItemsSource="{Binding Records}">
                     <ItemsControl.ItemTemplate>

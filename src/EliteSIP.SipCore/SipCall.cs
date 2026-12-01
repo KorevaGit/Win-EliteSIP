@@ -105,6 +105,9 @@ public abstract record SipCallEvent
 /// потоком: отменённый до ответа вызов — это завершение, и окно надо убрать
 /// ровно так же, как при обычном окончании.
 /// </summary>
+/// <summary>Что известно о входящем до всякого ответа — для отсева спама.</summary>
+public sealed record SipInboundScreening(string CallerNumber, string? CallerName, bool RequestsAutoAnswer);
+
 public sealed class SipIncomingCall
 {
     public required string CallId { get; init; }

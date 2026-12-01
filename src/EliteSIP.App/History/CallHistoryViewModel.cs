@@ -27,6 +27,30 @@ public sealed class HistoryDay(string title, bool isToday = false)
     public bool IsToday { get; } = isToday;
 
     public ObservableCollection<CallRecord> Records { get; } = [];
+
+    /// <summary>
+    /// Отфильтрованные вызовы дня — по стопке на номер. Не разворачиваются:
+    /// разбирать спам по одному звонку менеджеру незачем.
+    /// </summary>
+    public ObservableCollection<SpamPile> Spam { get; } = [];
+}
+
+/// <summary>Стопка отфильтрованных вызовов одного номера за день.</summary>
+public sealed class SpamPile(string number, string shown) : Observable
+{
+    private int _count;
+
+    /// <summary>Номер в национальном виде — по нему стопки и сводятся.</summary>
+    public string Number { get; } = number;
+
+    /// <summary>Как номер показывается: с маской мобильных, если она включена.</summary>
+    public string Shown { get; } = shown;
+
+    public int Count
+    {
+        get => _count;
+        set => Set(ref _count, value);
+    }
 }
 
 /// <summary>Состояние окна истории.</summary>
@@ -198,6 +222,7 @@ public sealed class CallHistoryViewModel : Observable
         foreach (var record in records)
         {
             var title = DayTitle(record.StartedAt);
+            var spam = record.OutcomeCode is CallOutcome.Filtered;
 
             // Группы идут подряд и в порядке записей: список отсортирован по
             // времени вниз, значит новый день начинается ровно там, где
@@ -209,7 +234,14 @@ public sealed class CallHistoryViewModel : Observable
                 Days.Add(new HistoryDay(title, record.StartedAt.LocalDateTime.Date == DateTime.Today));
             }
 
-            Days[^1].Records.Add(record);
+            if (spam)
+            {
+                AddToStack(Days[^1], record.Number);
+            }
+            else
+            {
+                Days[^1].Records.Add(record);
+            }
         }
 
         _loaded += records.Count;
@@ -220,6 +252,21 @@ public sealed class CallHistoryViewModel : Observable
         HasMore = records.Count == PageSize;
         NotifyChanged(nameof(IsEmpty));
         NotifyChanged(nameof(HasRecords));
+    }
+
+    private void AddToStack(HistoryDay day, string number)
+    {
+        var national = Incoming.CallRules.National(number);
+        var key = national.Length > 0 ? national : number.Trim();
+        var stack = day.Spam.FirstOrDefault(item => item.Number == key);
+        if (stack is null)
+        {
+            var masked = MasksMobileNumbers ? Incoming.IncomingCallSubject.Masked(number) : null;
+            stack = new SpamPile(key, masked ?? (national.Length == 10 ? "+7 " + national : number.Trim()));
+            day.Spam.Add(stack);
+        }
+
+        stack.Count++;
     }
 
     /// <summary>«Сегодня» и «Вчера» словами, остальное датой.</summary>
