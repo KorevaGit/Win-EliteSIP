@@ -660,7 +660,9 @@ public sealed class CallHistoryStoreTests : IDisposable
     [Fact]
     public void Все_шесть_слов_исхода_различны_а_у_состоявшегося_слова_нет()
     {
+        // Отфильтрованный строкой не показывается — он ложится в стопку дня.
         List<string> titles = Enum.GetValues<CallOutcome>()
+            .Where(outcome => outcome is not CallOutcome.Filtered)
             .Select(outcome => outcome.Title())
             .OfType<string>()
             .ToList();
@@ -668,6 +670,7 @@ public sealed class CallHistoryStoreTests : IDisposable
         Assert.Null(CallOutcome.Completed.Title());
         Assert.Equal(6, titles.Count);
         Assert.Equal(6, titles.Distinct(StringComparer.Ordinal).Count());
+        Assert.DoesNotContain(CallOutcome.Filtered.Title(), titles);
     }
 
     [Fact]
