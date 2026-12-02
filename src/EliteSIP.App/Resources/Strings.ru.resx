@@ -1304,6 +1304,9 @@
   <data name="StatusMicSilent" xml:space="preserve">
     <value>Микрофон молчит</value>
   </data>
+  <data name="StatusAudioFallback" xml:space="preserve">
+    <value>Гарнитура не отвечает — звук идёт через колонки и микрофон компьютера</value>
+  </data>
   <data name="StatusAudioRecovering" xml:space="preserve">
     <value>Гарнитура не отвечает — клиент на удержании, восстанавливаем звук</value>
   </data>

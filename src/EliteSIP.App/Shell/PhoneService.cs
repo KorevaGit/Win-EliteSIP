@@ -1108,6 +1108,9 @@ public sealed class PhoneService : IDisposable
 
             bool held = await lines.HoldAsync(callId, true).ConfigureAwait(false);
             OnUi(SyncLines);
+            VoiceAudioConfiguration original = AudioConfiguration();
+            int attempts = 0;
+            bool fallbackTried = false;
             while (IsLiveSession(callId, session))
             {
                 await Task.Delay(AudioRecoveryRetry).ConfigureAwait(false);
@@ -1116,13 +1119,25 @@ public sealed class PhoneService : IDisposable
                     continue;
                 }
 
+                attempts++;
                 try
                 {
                     session.ResumeAudio();
                 }
                 catch (VoiceAudioException)
                 {
-                    continue;
+                    if (attempts < AudioFallbackAfterAttempts || fallbackTried) { continue; }
+                    fallbackTried = true;
+                    if (await TryFallbackAsync(callId, session, original).ConfigureAwait(false) is not AudioFallback.Choice fallback)
+                    {
+                        continue;
+                    }
+
+                    if (held) { await lines.HoldAsync(callId, false).ConfigureAwait(false); }
+                    held = false;
+                    ShowStatus(StatusSlot.Audio, "StatusAudioFallback", "speaker.wave.2", isWarning: true);
+                    await ReturnToHeadsetAsync(callId, session, original, fallback).ConfigureAwait(false);
+                    return;
                 }
 
                 _log($"звук линии {callId} восстановлен через {since.Elapsed.TotalSeconds:0} с");
@@ -1137,6 +1152,65 @@ public sealed class PhoneService : IDisposable
             _recovering.TryRemove(callId, out _);
             if (_recovering.IsEmpty) { ClearStatus(StatusSlot.Audio); }
             OnUi(SyncLines);
+        }
+    }
+
+    /// <summary>
+    /// Запасной звук звонку: встроенная карта, если её микрофон живой.
+    /// </summary>
+    private async Task<AudioFallback.Choice?> TryFallbackAsync(string callId, MediaSession session, VoiceAudioConfiguration original)
+    {
+        if (AudioFallback.Find() is not AudioFallback.Choice choice)
+        {
+            _log($"звук линии {callId}: запасного звука нет — встроенной карты с микрофоном и выводом не найдено");
+            return null;
+        }
+
+        CaptureProbeResult probe = await CaptureHealthProbe.RunAsync(choice.Capture.Id, WindowsCaptureProcessing.On).ConfigureAwait(false);
+        if (probe.Health != CaptureHealth.Healthy)
+        {
+            _log($"звук линии {callId}: запасной микрофон «{choice.Capture.Name}» не годится — {AudioHealthWatch.Describe(probe.Health)}");
+            return null;
+        }
+
+        try
+        {
+            session.ApplyAudio(original with { InputDeviceId = choice.Capture.Id, OutputDeviceId = choice.Render.Id });
+            session.ResumeAudio();
+        }
+        catch (VoiceAudioException failure)
+        {
+            session.ApplyAudio(original);
+            _log($"звук линии {callId}: запасной звук не поднялся — {failure.Message}");
+            return null;
+        }
+
+        string message = $"звук линии {callId}: временно «{choice.Capture.Name}» и «{choice.Render.Name}», пока гарнитура не ответит";
+        _log(message);
+        ClientEventLog.Shared.Record(ClientEventLog.Kind.Error, ClientEventLog.Level.Warning, message);
+        return choice;
+    }
+
+    /// <summary>
+    /// Звонок на запасном звуке: как только гарнитура снова отдаёт звук,
+    /// вернуть его на неё, не дожидаясь конца разговора.
+    /// </summary>
+    private async Task ReturnToHeadsetAsync(string callId, MediaSession session, VoiceAudioConfiguration original, AudioFallback.Choice fallback)
+    {
+        while (IsLiveSession(callId, session))
+        {
+            await Task.Delay(AudioReturnCheck).ConfigureAwait(false);
+            if (!IsLiveSession(callId, session)) { return; }
+
+            CaptureProbeResult probe = await CaptureHealthProbe.RunAsync(original.InputDeviceId, original.WindowsProcessing).ConfigureAwait(false);
+            if (probe.Health != CaptureHealth.Healthy || probe.DeviceId == fallback.Capture.Id)
+            {
+                continue;
+            }
+
+            session.ApplyAudio(original);
+            _log($"звук линии {callId} вернулся на «{probe.DeviceName}»");
+            return;
         }
     }
 
@@ -2460,6 +2534,8 @@ public sealed class PhoneService : IDisposable
     private readonly AudioRepairTrigger _audioRepair;
     private readonly ConcurrentDictionary<string, byte> _recovering = new();
     private static readonly TimeSpan AudioRecoveryRetry = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan AudioReturnCheck = TimeSpan.FromSeconds(10);
+    private const int AudioFallbackAfterAttempts = 2;
     private bool _audioHealthWarning;
     private readonly Dictionary<StatusSlot, (string Key, string Glyph, bool IsWarning, DateTimeOffset? Until)> _statuses = [];
     private bool _wasRegistered;

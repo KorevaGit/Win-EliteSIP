@@ -32,6 +32,7 @@ internal static class Program
             {
                 "devices" => DeviceList.Run(),
                 "health" => Health(),
+                "fallback" => Fallback(),
                 "capture" => CaptureProbe.Run(Positional(args, 10), Text(args, "--in-name")),
                 "loop" => LoopProbe.Run(
                     Option(args, "--in"),
@@ -82,6 +83,13 @@ internal static class Program
             Console.Error.WriteLine(e.Message);
             return 1;
         }
+    }
+
+    private static int Fallback()
+    {
+        var choice = EliteSIP.Audio.AudioFallback.Find();
+        Console.WriteLine(choice is null ? "нет" : $"{choice.Capture.Name} | {choice.Render.Name}");
+        return choice is null ? 2 : 0;
     }
 
     private static int Health()

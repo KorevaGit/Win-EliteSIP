@@ -38,6 +38,28 @@ public sealed class VoiceAudioBusDeadlineTests
     }
 
     [Fact]
+    public void Пока_гарнитура_висит_запасные_устройства_поднимаются()
+    {
+        using var release = new ManualResetEventSlim();
+        var hung = new FakeVoiceAudioEngine { BeforeStart = () => release.Wait() };
+        var replacement = new FakeVoiceAudioEngine();
+        using var bus = new VoiceAudioBus(hung, _ => replacement, startDeadline: Deadline);
+        try
+        {
+            Assert.Throws<VoiceAudioException>(() => bus.Claim(AudioOwnerToken.New(), new VoiceAudioConfiguration(), new VoiceAudioHandlers()));
+            Assert.Throws<VoiceAudioException>(() => bus.Claim(AudioOwnerToken.New(), new VoiceAudioConfiguration(), new VoiceAudioHandlers()));
+
+            var token = AudioOwnerToken.New();
+            bus.Claim(token, new VoiceAudioConfiguration { InputDeviceId = "rt-in", OutputDeviceId = "rt-out" }, new VoiceAudioHandlers());
+
+            Assert.True(bus.IsOwner(token));
+            Assert.True(bus.IsDeviceHung);
+            Assert.Equal("rt-in", replacement.LastConfiguration?.InputDeviceId);
+        }
+        finally { release.Set(); }
+    }
+
+    [Fact]
     public void Обычный_подъём_укладывается_в_срок_и_берёт_тракт()
     {
         var engine = new FakeVoiceAudioEngine();

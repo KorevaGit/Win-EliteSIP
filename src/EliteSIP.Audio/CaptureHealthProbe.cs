@@ -26,7 +26,7 @@ public enum CaptureHealth
     Failed,
 }
 
-public sealed record CaptureProbeResult(CaptureHealth Health, string? DeviceName, string Detail)
+public sealed record CaptureProbeResult(CaptureHealth Health, string? DeviceName, string Detail, string? DeviceId = null)
 {
     /// <summary>Гарнитура не отвечает: нужен ремонт, а не подсказка оператору.</summary>
     public bool NeedsRepair => Health is CaptureHealth.NoFrames or CaptureHealth.Hung;
@@ -116,6 +116,7 @@ public static class CaptureHealthProbe
     private static (CaptureProbeResult Result, bool Raw) Listen(MMDevice input, WindowsCaptureProcessing processing)
     {
         string name = input.FriendlyName;
+        string id = input.ID;
         using AudioClient client = input.CreateAudioClient();
         (string mode, bool raw) = ApplyMode(client, input, processing);
         WaveFormat format = client.MixFormat;
@@ -154,7 +155,7 @@ public static class CaptureHealthProbe
         }
 
         CaptureHealth health = Classify(frames, signal);
-        return (new CaptureProbeResult(health, name, $"{frames} кадров за {clock.Elapsed.TotalMilliseconds:0} мс, {mode}"), raw);
+        return (new CaptureProbeResult(health, name, $"{frames} кадров за {clock.Elapsed.TotalMilliseconds:0} мс, {mode}", id), raw);
     }
 
     private static MMDevice? OpenInput(string? id)

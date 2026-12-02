@@ -68,6 +68,7 @@ public sealed class VoiceAudioBus : IDisposable
     private readonly TimeSpan _retirementDelay;
     private readonly TimeSpan _startDeadline;
     private Task? _abandonedStart;
+    private (string? Input, string? Output) _abandonedDevices;
     private readonly AudioOwnership _ownership = new();
 
     private IVoiceAudioEngine _current;
@@ -149,7 +150,9 @@ public sealed class VoiceAudioBus : IDisposable
 
             // До остановки прежнего, а не в запуске: зависший движок держит
             // свой замок, и даже его остановка ждала бы Windows.
-            if (IsDeviceHung)
+            // Другие устройства — можно: так звонок уходит на запасной звук,
+            // пока зависшая гарнитура не вернулась.
+            if (IsDeviceHung && _abandonedDevices == (configuration.InputDeviceId, configuration.OutputDeviceId))
             {
                 throw new VoiceAudioException("гарнитура не отвечает в Windows: прежнее открытие ещё не вернулось");
             }
@@ -384,6 +387,7 @@ public sealed class VoiceAudioBus : IDisposable
         // Зависший движок больше не наш: из общего состояния он вынут, и
         // когда Windows всё-таки вернёт вызов, его разберут там же.
         engine.Handlers = VoiceAudioHandlers.None;
+        _abandonedDevices = (configuration.InputDeviceId, configuration.OutputDeviceId);
         Volatile.Write(ref _abandonedStart, started.Task.ContinueWith(
             _ => RetireAbandoned(engine, configuration),
             CancellationToken.None,
