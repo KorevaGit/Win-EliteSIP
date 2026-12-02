@@ -33,6 +33,7 @@ internal sealed class AudioHealthWatch : IDisposable
     private string _reason = "запуск";
     private bool _checking;
     private bool _disposed;
+    internal event Action<AudioDeviceChange>? DeviceChanged;
 
     internal AudioHealthWatch(
         Func<bool> isBusy,
@@ -57,6 +58,7 @@ internal sealed class AudioHealthWatch : IDisposable
         {
             _devices = new AudioDeviceWatch(change =>
             {
+                DeviceChanged?.Invoke(change);
                 if (change.Direction is null or AudioDeviceDirection.Capture)
                 {
                     post(() => RequestSoon("сменились устройства"));

@@ -43,7 +43,7 @@ public sealed record CaptureProbeResult(CaptureHealth Health, string? DeviceName
 /// 1 декабря на EEJ9SOD открытие звука висело почти шесть минут. Поэтому
 /// проверка идёт на своём потоке и ждётся с пределом: зависший вызов Windows
 /// остаётся висеть там, а не у вызывающего, и новая проверка, пока он не
-/// вернулся, не начинается — сразу отвечает «зависло».
+/// вернулся, не начинается для того же входа — сразу отвечает «зависло».
 /// </remarks>
 public static class CaptureHealthProbe
 {
@@ -51,24 +51,32 @@ public static class CaptureHealthProbe
     public static readonly TimeSpan Deadline = TimeSpan.FromSeconds(4);
 
     private const long BufferDuration = 1_000_000;
-    private static int _inFlight;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> InFlight =
+        new(StringComparer.OrdinalIgnoreCase);
 
-    public static Task<CaptureProbeResult> RunAsync(string? inputDeviceId, WindowsCaptureProcessing processing)
+    public static Task<CaptureProbeResult> RunAsync(string? inputDeviceId, WindowsCaptureProcessing processing) =>
+        Run(inputDeviceId, processing, exact: false);
+
+    public static Task<CaptureProbeResult> RunExactAsync(string? inputDeviceId, WindowsCaptureProcessing processing) =>
+        Run(inputDeviceId, processing, exact: true);
+
+    private static Task<CaptureProbeResult> Run(string? inputDeviceId, WindowsCaptureProcessing processing, bool exact)
     {
-        if (Interlocked.CompareExchange(ref _inFlight, 1, 0) != 0)
+        string key = inputDeviceId ?? string.Empty;
+        if (!InFlight.TryAdd(key, 0))
         {
-            return Task.FromResult(new CaptureProbeResult(CaptureHealth.Hung, null, "прежняя проверка ещё не вернулась из Windows"));
+            return Task.FromResult(new CaptureProbeResult(CaptureHealth.Hung, null, "прежняя проверка ещё не вернулась из Windows", inputDeviceId));
         }
 
         var completion = new TaskCompletionSource<CaptureProbeResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
-            try { completion.TrySetResult(Probe(inputDeviceId, processing)); }
+            try { completion.TrySetResult(Probe(inputDeviceId, processing, exact)); }
             catch (Exception error) when (AudioDeviceCatalog.IsAudioFailure(error) || error is InvalidOperationException or ArgumentException)
             {
-                completion.TrySetResult(new CaptureProbeResult(CaptureHealth.Failed, null, error.Message));
+                completion.TrySetResult(new CaptureProbeResult(CaptureHealth.Failed, null, error.Message, inputDeviceId));
             }
-            finally { Volatile.Write(ref _inFlight, 0); }
+            finally { InFlight.TryRemove(key, out _); }
         })
         {
             IsBackground = true,
@@ -76,25 +84,25 @@ public static class CaptureHealthProbe
         };
         thread.SetApartmentState(ApartmentState.MTA);
         thread.Start();
-        return WithDeadlineAsync(completion.Task);
+        return WithDeadlineAsync(completion.Task, inputDeviceId);
     }
 
     internal static CaptureHealth Classify(long frames, bool signal) =>
         frames == 0 ? CaptureHealth.NoFrames : signal ? CaptureHealth.Healthy : CaptureHealth.DigitalSilence;
 
-    private static async Task<CaptureProbeResult> WithDeadlineAsync(Task<CaptureProbeResult> probe)
+    private static async Task<CaptureProbeResult> WithDeadlineAsync(Task<CaptureProbeResult> probe, string? inputDeviceId)
     {
         if (await Task.WhenAny(probe, Task.Delay(Deadline)).ConfigureAwait(false) == probe)
         {
             return await probe.ConfigureAwait(false);
         }
 
-        return new CaptureProbeResult(CaptureHealth.Hung, null, $"открытие микрофона не вернулось за {Deadline.TotalSeconds:0} с");
+        return new CaptureProbeResult(CaptureHealth.Hung, null, $"открытие микрофона не вернулось за {Deadline.TotalSeconds:0} с", inputDeviceId);
     }
 
-    private static CaptureProbeResult Probe(string? inputDeviceId, WindowsCaptureProcessing processing)
+    private static CaptureProbeResult Probe(string? inputDeviceId, WindowsCaptureProcessing processing, bool exact)
     {
-        using MMDevice? input = OpenInput(inputDeviceId);
+        using MMDevice? input = OpenInput(inputDeviceId, exact);
         if (input is null)
         {
             return new CaptureProbeResult(CaptureHealth.NoDevice, null, "микрофона нет");
@@ -158,11 +166,12 @@ public static class CaptureHealthProbe
         return (new CaptureProbeResult(health, name, $"{frames} кадров за {clock.Elapsed.TotalMilliseconds:0} мс, {mode}", id), raw);
     }
 
-    private static MMDevice? OpenInput(string? id)
+    private static MMDevice? OpenInput(string? id, bool exact)
     {
-        if (!string.IsNullOrEmpty(id) && AudioDeviceCatalog.Open(id) is MMDevice saved)
+        if (!string.IsNullOrEmpty(id))
         {
-            return saved;
+            var saved = AudioDeviceCatalog.Open(id);
+            if (saved is not null || exact) { return saved; }
         }
 
         return AudioDeviceCatalog.Default(AudioDeviceDirection.Capture) is AudioDevice fallback

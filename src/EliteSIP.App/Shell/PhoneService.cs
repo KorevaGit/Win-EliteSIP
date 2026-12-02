@@ -1,5 +1,6 @@
 using EliteSIP.Diagnostics;
 using System.Collections.Concurrent;
+using System.Threading.Channels;
 using System.Windows.Threading;
 using EliteSIP.App.Incoming;
 using EliteSIP.App.Panel;
@@ -212,7 +213,7 @@ public sealed class PhoneService : IDisposable
             return null;
         }
 
-        return await CaptureHealthProbe.RunAsync(fallback.Capture.Id, WindowsCaptureProcessing.On).ConfigureAwait(false);
+        return await CaptureHealthProbe.RunExactAsync(fallback.Capture.Id, WindowsCaptureProcessing.On).ConfigureAwait(false);
     }
 
     /// <summary>Проверить микрофон вскоре — например, после сна машины.</summary>
@@ -1261,8 +1262,8 @@ public sealed class PhoneService : IDisposable
             return null;
         }
 
-        CaptureProbeResult probe = await CaptureHealthProbe.RunAsync(choice.Capture.Id, WindowsCaptureProcessing.On).ConfigureAwait(false);
-        if (probe.Health != CaptureHealth.Healthy)
+        CaptureProbeResult probe = await CaptureHealthProbe.RunExactAsync(choice.Capture.Id, WindowsCaptureProcessing.On).ConfigureAwait(false);
+        if (probe.Health != CaptureHealth.Healthy || !IsLiveSession(callId, session))
         {
             _log($"звук линии {callId}: запасной микрофон «{choice.Capture.Name}» не годится — {AudioHealthWatch.Describe(probe.Health)}");
             return null;
@@ -1292,22 +1293,55 @@ public sealed class PhoneService : IDisposable
     /// </summary>
     private async Task ReturnToHeadsetAsync(string callId, MediaSession session, VoiceAudioConfiguration original, AudioFallback.Choice fallback)
     {
-        while (IsLiveSession(callId, session))
+        var changes = Channel.CreateBounded<bool>(1);
+        void OnDeviceChanged(AudioDeviceChange change)
         {
-            await Task.Delay(AudioReturnCheck).ConfigureAwait(false);
-            if (!IsLiveSession(callId, session)) { return; }
-
-            CaptureProbeResult probe = await CaptureHealthProbe.RunAsync(original.InputDeviceId, original.WindowsProcessing).ConfigureAwait(false);
-            if (probe.Health != CaptureHealth.Healthy || probe.DeviceId == fallback.Capture.Id)
+            if (CanWakeHeadsetCheck(change, original.InputDeviceId, fallback.Capture.Id))
             {
-                continue;
+                changes.Writer.TryWrite(true);
             }
-
-            session.ApplyAudio(original);
-            _log($"звук линии {callId} вернулся на «{probe.DeviceName}»");
-            RecordHeadsetBack($"звонок вернулся на гарнитуру «{probe.DeviceName}»");
-            return;
         }
+
+        _audioHealth.DeviceChanged += OnDeviceChanged;
+        try
+        {
+            while (IsLiveSession(callId, session))
+            {
+                using var timeout = new CancellationTokenSource(AudioReturnCheck);
+                try { await changes.Reader.ReadAsync(timeout.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (timeout.IsCancellationRequested) { }
+                if (!IsLiveSession(callId, session)) { return; }
+
+                var probe = await CaptureHealthProbe.RunExactAsync(original.InputDeviceId, original.WindowsProcessing).ConfigureAwait(false);
+                if (probe.Health != CaptureHealth.Healthy || probe.DeviceId == fallback.Capture.Id)
+                {
+                    continue;
+                }
+
+                if (!IsLiveSession(callId, session)) { return; }
+                session.ApplyAudio(original);
+                _log($"звук линии {callId} вернулся на «{probe.DeviceName}»");
+                RecordHeadsetBack($"звонок вернулся на гарнитуру «{probe.DeviceName}»");
+                return;
+            }
+        }
+        finally
+        {
+            _audioHealth.DeviceChanged -= OnDeviceChanged;
+        }
+    }
+
+    internal static bool CanWakeHeadsetCheck(AudioDeviceChange change, string? headsetId, string fallbackId)
+    {
+        if (change.Direction == AudioDeviceDirection.Render || string.IsNullOrEmpty(change.DeviceId)
+            || string.Equals(change.DeviceId, fallbackId, StringComparison.OrdinalIgnoreCase)
+            || (headsetId is not null && !string.Equals(change.DeviceId, headsetId, StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        return change.Kind is AudioDeviceChangeKind.DeviceAdded or AudioDeviceChangeKind.DefaultChanged
+            || (change.Kind == AudioDeviceChangeKind.DeviceStateChanged && change.Availability == AudioDeviceAvailability.Active);
     }
 
     private bool IsLiveSession(string callId, MediaSession session) =>

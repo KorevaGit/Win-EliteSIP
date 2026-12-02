@@ -153,8 +153,10 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
     /// и зависает он отдельно от обычного.
     /// </summary>
     internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> RawUnsafeInputs = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> PollingInputs = new();
 
     private bool _captureRaw;
+    private bool _capturePolling;
 
     /// <summary>
     /// Замены молчащих виртуальных микрофонов: виртуальный → настоящий, на
@@ -1060,9 +1062,9 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
         _latencyFrames = (int)(((_captureClient?.StreamLatency ?? 0) + _renderClient.StreamLatency)
             / 10_000_000.0 * processingRate);
 
-        _captureReady = _captureClient is null ? null : new EventWaitHandle(false, EventResetMode.AutoReset);
+        _captureReady = _captureClient is null || _capturePolling ? null : new EventWaitHandle(false, EventResetMode.AutoReset);
         _renderReady = new EventWaitHandle(false, EventResetMode.AutoReset);
-        if (_captureClient is not null) { _captureClient.SetEventHandle(_captureReady!.SafeWaitHandle.DangerousGetHandle()); }
+        if (_captureReady is not null) { _captureClient!.SetEventHandle(_captureReady.SafeWaitHandle.DangerousGetHandle()); }
         _renderClient.SetEventHandle(_renderReady.SafeWaitHandle.DangerousGetHandle());
 
         _stop = new CancellationTokenSource();
@@ -1138,9 +1140,12 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
             _inputIsHeadset = AudioDeviceCatalog.IsHeadsetPair(transport, _inputDeviceName,
                 AudioDeviceCatalog.TransportOf(_outputDevice!), _outputDeviceName);
             _captureClient = _inputDevice.CreateAudioClient();
+            _capturePolling = PollingInputs.ContainsKey(_inputDeviceId);
             _captureMode = OpenCaptureMode(_captureClient, _inputDevice, transport);
+            if (_capturePolling) { _captureMode += "; опрос по таймеру"; }
             _captureFormat = _captureClient.MixFormat;
-            _captureClient.Initialize(AudioClientShareMode.Shared, AudioClientStreamFlags.EventCallback,
+            _captureClient.Initialize(AudioClientShareMode.Shared,
+                _capturePolling ? AudioClientStreamFlags.None : AudioClientStreamFlags.EventCallback,
                 _captureClient.DefaultDevicePeriod, 0, _captureFormat, Guid.Empty);
         }
         catch (Exception error) when (error is COMException or InvalidOperationException or ArgumentException or NotSupportedException)
@@ -1378,10 +1383,10 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
         };
 
         _captureRaw = false;
-        if (wanted && RawUnsafeInputs.ContainsKey(device.ID))
+        if (wanted && (_capturePolling || RawUnsafeInputs.ContainsKey(device.ID)))
         {
             client.SetClientProperties(AudioStreamCategory.Communications, AudioClientStreamOptions.None);
-            return $"обработка Windows на микрофоне: вкл. ({why}, но в RAW устройство зависало)";
+            return $"обработка Windows на микрофоне: вкл. ({why}, безопасный режим после сбоя)";
         }
 
         if (wanted && !AudioDeviceCatalog.SupportsRaw(device))
@@ -1476,10 +1481,11 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
 
         // Зависание в RAW лечится тут же, без оператора: тот же микрофон
         // обычным путём. Не помогло — следующая проверка уже скажет о нём.
-        if (stalled && _captureRaw && RawUnsafeInputs.TryAdd(current, 0))
+        if (stalled && PollingInputs.TryAdd(current, 0))
         {
-            Diagnostic($"микрофон «{_inputDeviceName}» не отдал ни одного кадра в RAW — пересобираем с обработкой Windows");
-            _supervisor?.Notify("микрофон завис в RAW");
+            if (_captureRaw) { RawUnsafeInputs.TryAdd(current, 0); }
+            Diagnostic($"микрофон «{_inputDeviceName}» не отдал ни одного кадра — пересобираем без RAW с опросом по таймеру");
+            _supervisor?.Notify("микрофон не отдаёт кадры в режиме событий");
             return;
         }
 
@@ -1531,6 +1537,7 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
         DeviceActivityWatch activity = _captureActivity!;
 
         AudioCaptureClient capture = client.AudioCaptureClient;
+        EventWaitHandle? ready = _captureReady;
         int channels = format.Channels;
         SampleLayout layout = _captureLayout;
         float[] channelPeaks = _captureChannelPeaks;
@@ -1547,7 +1554,11 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
         {
             try
             {
-                if (!_captureReady!.WaitOne(100))
+                if (ready is null)
+                {
+                    if (token.WaitHandle.WaitOne(10)) { return; }
+                }
+                else if (!ready.WaitOne(100))
                 {
                     continue;
                 }
