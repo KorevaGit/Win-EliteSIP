@@ -443,6 +443,11 @@
                 </StackPanel>
                 <TextBlock x:Name="CallStatusLabel" Grid.Column="1" Text="{Binding CallStatus}" FontSize="12" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" Foreground="{DynamicResource StatusConnectingBrush}" />
+                <theme:LevelMeter x:Name="CallMicrophoneMeter" Grid.Column="2" Width="44" Height="6"
+                                  Margin="6,0" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                  Visibility="{Binding CanControlMedia, Converter={StaticResource BoolToVisibility}}"
+                                  ActiveBrush="{DynamicResource SettingsGreenBrush}" TrackBrush="{DynamicResource SettingsTrackBrush}"
+                                  ToolTip="{res:Loc SettingsSignalLevel}" AutomationProperties.Name="{res:Loc SettingsSignalLevel}" />
                 <ItemsControl x:Name="CallDuration" Grid.Column="3" ItemsSource="{Binding ActiveLine.Duration}" VerticalAlignment="Bottom"
                               Focusable="False" IsTabStop="False"
                               Visibility="{Binding IsOutgoingPending, Converter={StaticResource NotBoolToVisibility}}">

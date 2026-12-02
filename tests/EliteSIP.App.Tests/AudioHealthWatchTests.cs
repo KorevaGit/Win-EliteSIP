@@ -60,6 +60,22 @@ public sealed class AudioHealthWatchTests
     }
 
     [Fact]
+    public async Task Тишина_запасного_микрофона_попадает_в_журнал_без_ремонта_гарнитуры()
+    {
+        var log = new List<string>();
+        var results = new List<CaptureProbeResult>();
+        using var watch = new AudioHealthWatch(
+            () => false, () => ("usb", WindowsCaptureProcessing.Auto), results.Add, log.Add, action => action(),
+            (_, _) => Task.FromResult(new CaptureProbeResult(CaptureHealth.Healthy, "USB", "", "usb")), Start,
+            _ => Task.FromResult<CaptureProbeResult?>(new(CaptureHealth.DigitalSilence, "Realtek", "", "realtek")));
+
+        await watch.TickAsync(Start + AudioHealthWatch.StartupDelay);
+
+        Assert.False(Assert.Single(results).NeedsRepair);
+        Assert.Contains(log, message => message.Contains("Realtek") && message.Contains("отдаёт тишину"));
+    }
+
+    [Fact]
     public async Task Пробуждение_ускоряет_проверку_но_не_откладывает_её()
     {
         using var harness = new Harness();

@@ -200,7 +200,19 @@ public sealed class PhoneService : IDisposable
             () => (_settings.Audio.InputDeviceId, _settings.Audio.WindowsProcessing),
             OnAudioHealth,
             _log,
-            action => _dispatcher.BeginInvoke(action));
+            action => _dispatcher.BeginInvoke(action),
+            probeFallback: ProbeIdleFallbackAsync);
+    }
+
+    private async Task<CaptureProbeResult?> ProbeIdleFallbackAsync(CaptureProbeResult primary)
+    {
+        var fallback = await Task.Run(AudioFallback.Find).ConfigureAwait(true);
+        if (_disposed || IsCallActive || SelfTest.IsRunning || fallback is null || fallback.Capture.Id == primary.DeviceId)
+        {
+            return null;
+        }
+
+        return await CaptureHealthProbe.RunAsync(fallback.Capture.Id, WindowsCaptureProcessing.On).ConfigureAwait(false);
     }
 
     /// <summary>Проверить микрофон вскоре — например, после сна машины.</summary>
@@ -296,15 +308,32 @@ public sealed class PhoneService : IDisposable
     /// или на удержании он ноль: в линию в это время не уходит ничего, и шкала,
     /// пляшущая под голос, обещала бы обратное.
     /// </remarks>
+    private MediaSession? _meterOwner;
+    private AudioLevels? _meterLevels;
+    private long _meterSampledAt;
+
     public AudioLevels? TakeCallLevels()
     {
-        if (_bus?.TakeLevels() is not AudioLevels levels)
+        var owner = _sessions.Values.FirstOrDefault(session => session.OwnsAudio);
+        if (owner is null)
         {
+            _meterOwner = null;
+            _meterLevels = null;
             return null;
         }
 
-        var owner = _sessions.Values.FirstOrDefault(session => session.OwnsAudio);
-        return owner is null || owner.IsMicrophoneMuted ? levels with { Voice = 0 } : levels;
+        // Панель и настройки читают одну выборку: TakeLevels сбрасывает пики.
+        long now = Environment.TickCount64;
+        if (!ReferenceEquals(owner, _meterOwner) || now - _meterSampledAt >= 75)
+        {
+            _meterOwner = owner;
+            _meterSampledAt = now;
+            _meterLevels = _bus?.TakeLevels();
+        }
+
+        return (owner.IsMicrophoneMuted || owner.IsHeld) && _meterLevels is { } levels
+            ? levels with { Voice = 0 }
+            : _meterLevels;
     }
 
     /// <summary>Просит снять проверку; устройство ожидается фоновым запуском разговора.</summary>

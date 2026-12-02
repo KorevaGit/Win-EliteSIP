@@ -26,6 +26,7 @@ internal sealed class AudioHealthWatch : IDisposable
     private readonly Func<(string? InputDeviceId, WindowsCaptureProcessing Processing)> _configuration;
     private readonly Func<string?, WindowsCaptureProcessing, Task<CaptureProbeResult>> _probe;
     private readonly Action<CaptureProbeResult> _onResult;
+    private readonly Func<CaptureProbeResult, Task<CaptureProbeResult?>>? _probeFallback;
     private readonly Action<string> _log;
     private readonly AudioDeviceWatch? _devices;
     private DateTimeOffset _next;
@@ -40,13 +41,15 @@ internal sealed class AudioHealthWatch : IDisposable
         Action<string> log,
         Action<Action> post,
         Func<string?, WindowsCaptureProcessing, Task<CaptureProbeResult>>? probe = null,
-        DateTimeOffset? now = null)
+        DateTimeOffset? now = null,
+        Func<CaptureProbeResult, Task<CaptureProbeResult?>>? probeFallback = null)
     {
         _isBusy = isBusy;
         _configuration = configuration;
         _onResult = onResult;
         _log = log;
         _probe = probe ?? CaptureHealthProbe.RunAsync;
+        _probeFallback = probeFallback;
         _next = (now ?? DateTimeOffset.Now) + StartupDelay;
 
         if (probe is not null) { return; }
@@ -103,6 +106,14 @@ internal sealed class AudioHealthWatch : IDisposable
 
             _log($"проверка звука ({reason}): {Describe(result.Health)}; «{result.DeviceName ?? "—"}»; {result.Detail}");
             _onResult(result);
+            if (_probeFallback is not null && !_disposed && !_isBusy())
+            {
+                var fallback = await _probeFallback(result).ConfigureAwait(true);
+                if (!_disposed && fallback is not null)
+                {
+                    _log($"проверка запасного микрофона ({reason}): {Describe(fallback.Health)}; «{fallback.DeviceName ?? "—"}»; {fallback.Detail}");
+                }
+            }
         }
         finally
         {

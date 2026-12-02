@@ -416,6 +416,7 @@ public partial class App : Application, IDisposable
         _panelWindow = new PanelWindow(model)
         {
             Topmost = _settings.PanelAlwaysOnTop,
+            ReadMicrophoneLevel = () => _phone?.TakeCallLevels()?.Voice ?? 0,
             // Панель, поставленную в угол над CRM, каждый запуск выбрасывало на
             // середину экрана. Это то, что на Windows замечают в первый же день.
             RestorePlacement = () => _settings.Placement is { Left: { } left, Top: { } top }

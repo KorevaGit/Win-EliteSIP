@@ -18,6 +18,7 @@ namespace EliteSIP.App.Panel;
 public partial class PanelWindow : Window
 {
     private readonly DispatcherTimer _clock;
+    private readonly DispatcherTimer _microphoneMeter;
     private double _bottomEdge;
     private Rect? _userBoundsBeforeMove;
 
@@ -50,9 +51,26 @@ public partial class PanelWindow : Window
         };
 
         _clock.Tick += (_, _) => Model.Tick();
+        _microphoneMeter = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
+        _microphoneMeter.Tick += (_, _) => CallMicrophoneMeter.Level = ReadMicrophoneLevel?.Invoke() ?? 0;
+        CallMicrophoneMeter.IsVisibleChanged += (_, _) => UpdateMicrophoneMeter();
+        StateChanged += (_, _) => UpdateMicrophoneMeter();
     }
 
     public PanelViewModel Model { get; }
+    internal Func<double>? ReadMicrophoneLevel { get; init; }
+
+    private void UpdateMicrophoneMeter()
+    {
+        if (CallMicrophoneMeter.IsVisible && WindowState != WindowState.Minimized && ReadMicrophoneLevel is not null)
+        {
+            _microphoneMeter.Start();
+            return;
+        }
+
+        _microphoneMeter.Stop();
+        CallMicrophoneMeter.Level = 0;
+    }
 
     private void OnMinimizeClick(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
 
@@ -512,6 +530,7 @@ public partial class PanelWindow : Window
     {
         Model.Lines.CollectionChanged -= OnCallLinesChanged;
         _clock.Stop();
+        _microphoneMeter.Stop();
 
         base.OnClosed(e);
     }

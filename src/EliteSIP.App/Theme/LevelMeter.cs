@@ -94,13 +94,14 @@ public sealed class LevelMeter : FrameworkElement
         }
 
         var unlit = TrackBrush ?? TryFindResource("SeparatorBrush") as Brush ?? Brushes.LightGray;
-        var segment = (width - (Gap * (Segments - 1))) / Segments;
-        var lit = (int)Math.Round(_shown * Segments);
-        var peak = Math.Clamp((int)Math.Ceiling(_peak * Segments) - 1, -1, Segments - 1);
+        var segments = Math.Clamp((int)(width / (2 * Gap)), 1, Segments);
+        var segment = (width - (Gap * (segments - 1))) / segments;
+        var lit = (int)Math.Round(_shown * segments);
+        var peak = Math.Clamp((int)Math.Ceiling(_peak * segments) - 1, -1, segments - 1);
 
-        for (var index = 0; index < Segments; index++)
+        for (var index = 0; index < segments; index++)
         {
-            var position = (index + 1) / (double)Segments;
+            var position = (index + 1) / (double)segments;
             var color = position <= GreenUntil ? Green : position <= YellowUntil ? Yellow : Red;
             var on = index < lit || (index == peak && _peak > 0.02);
 

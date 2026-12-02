@@ -76,6 +76,13 @@ public sealed class LayoutTests
         var numberBox = number.TransformToAncestor(root).TransformBounds(new Rect(number.RenderSize));
         Assert.InRange(statusBox.Left - numberBox.Right, -1, 1);
         Assert.True(durationBox.Height < 30);
+        var meter = (LevelMeter)window.FindName("CallMicrophoneMeter");
+        meter.Level = 0.6;
+        Assert.Equal(Visibility.Visible, meter.Visibility);
+        Assert.True(meter.ActualWidth > 0);
+        Assert.True(meter.TransformToAncestor(root).TransformBounds(new Rect(meter.RenderSize)).Right <= durationBox.Left);
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(324, 700, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(root);
 
         // Без номера состояние встаёт на его место у левого края.
         line.SecondaryNumber = string.Empty;
