@@ -148,6 +148,15 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> SilentInputs = new();
 
     /// <summary>
+    /// Микрофоны, которые зависали в RAW. До конца работы процесса они
+    /// открываются только с обработкой Windows: RAW — отдельный путь в драйвере,
+    /// и зависает он отдельно от обычного.
+    /// </summary>
+    internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> RawUnsafeInputs = new();
+
+    private bool _captureRaw;
+
+    /// <summary>
     /// Замены молчащих виртуальных микрофонов: виртуальный → настоящий, на
     /// который тракт ушёл сам. Общие на все тракты, как и пометки молчания:
     /// следующий звонок идёт сразу на замену, а не молчит заново десять секунд.
@@ -1368,6 +1377,13 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
             _ => "выключена в настройках",
         };
 
+        _captureRaw = false;
+        if (wanted && RawUnsafeInputs.ContainsKey(device.ID))
+        {
+            client.SetClientProperties(AudioStreamCategory.Communications, AudioClientStreamOptions.None);
+            return $"обработка Windows на микрофоне: вкл. ({why}, но в RAW устройство зависало)";
+        }
+
         if (wanted && !AudioDeviceCatalog.SupportsRaw(device))
         {
             client.SetClientProperties(AudioStreamCategory.Communications, AudioClientStreamOptions.None);
@@ -1379,6 +1395,7 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
             try
             {
                 client.SetClientProperties(AudioStreamCategory.Communications, AudioClientStreamOptions.Raw);
+                _captureRaw = true;
                 return $"обработка Windows на микрофоне: выкл., RAW ({why})";
             }
             catch (COMException e)
@@ -1456,6 +1473,15 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
             : _configuration.InputDeviceId is not null
                 ? "проверьте, тот ли вход выбран в настройках"
                 : "проверьте кнопку на гарнитуре, доступ к микрофону в параметрах Windows и микрофон по умолчанию";
+
+        // Зависание в RAW лечится тут же, без оператора: тот же микрофон
+        // обычным путём. Не помогло — следующая проверка уже скажет о нём.
+        if (stalled && _captureRaw && RawUnsafeInputs.TryAdd(current, 0))
+        {
+            Diagnostic($"микрофон «{_inputDeviceName}» не отдал ни одного кадра в RAW — пересобираем с обработкой Windows");
+            _supervisor?.Notify("микрофон завис в RAW");
+            return;
+        }
 
         if (stalled)
         {

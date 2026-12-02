@@ -100,9 +100,24 @@ public static class CaptureHealthProbe
             return new CaptureProbeResult(CaptureHealth.NoDevice, null, "микрофона нет");
         }
 
+        var (result, raw) = Listen(input, processing);
+        if (result.Health != CaptureHealth.NoFrames || !raw)
+        {
+            return result;
+        }
+
+        // Молчит в RAW — пробуем обычный путь. Ожил: значит, завис только RAW,
+        // и звонки этого устройства тоже пойдут обычным путём.
+        WasapiVoiceAudioEngine.RawUnsafeInputs.TryAdd(input.ID, 0);
+        var (retry, _) = Listen(input, processing);
+        return retry with { Detail = $"в RAW ни одного кадра; {retry.Detail}" };
+    }
+
+    private static (CaptureProbeResult Result, bool Raw) Listen(MMDevice input, WindowsCaptureProcessing processing)
+    {
         string name = input.FriendlyName;
         using AudioClient client = input.CreateAudioClient();
-        string mode = ApplyMode(client, input, processing);
+        (string mode, bool raw) = ApplyMode(client, input, processing);
         WaveFormat format = client.MixFormat;
         client.Initialize(AudioClientShareMode.Shared, AudioClientStreamFlags.None, BufferDuration, 0, format, Guid.Empty);
         AudioCaptureClient capture = client.AudioCaptureClient;
@@ -139,7 +154,7 @@ public static class CaptureHealthProbe
         }
 
         CaptureHealth health = Classify(frames, signal);
-        return new CaptureProbeResult(health, name, $"{frames} кадров за {clock.Elapsed.TotalMilliseconds:0} мс, {mode}");
+        return (new CaptureProbeResult(health, name, $"{frames} кадров за {clock.Elapsed.TotalMilliseconds:0} мс, {mode}"), raw);
     }
 
     private static MMDevice? OpenInput(string? id)
@@ -155,7 +170,7 @@ public static class CaptureHealthProbe
     }
 
     /// <summary>Режим — тот же, что выберет звонок: иначе проверка смотрела бы не на тот путь в драйвере.</summary>
-    private static string ApplyMode(AudioClient client, MMDevice input, WindowsCaptureProcessing processing)
+    private static (string Mode, bool Raw) ApplyMode(AudioClient client, MMDevice input, WindowsCaptureProcessing processing)
     {
         AudioTransport transport = AudioDeviceCatalog.TransportOf(input);
         using MMDevice? output = AudioDeviceCatalog.Default(AudioDeviceDirection.Render) is AudioDevice render
@@ -165,14 +180,15 @@ public static class CaptureHealthProbe
             transport, input.FriendlyName, AudioDeviceCatalog.TransportOf(output), output.FriendlyName);
         bool echoFree = output is null || AudioDeviceCatalog.IsEchoFree(output);
         bool raw = WindowsCaptureProcessingPolicy.WantsRaw(processing, transport, headset, echoFree)
-            && AudioDeviceCatalog.SupportsRaw(input);
+            && AudioDeviceCatalog.SupportsRaw(input)
+            && !WasapiVoiceAudioEngine.RawUnsafeInputs.ContainsKey(input.ID);
 
         if (raw)
         {
             try
             {
                 client.SetClientProperties(AudioStreamCategory.Communications, AudioClientStreamOptions.Raw);
-                return "RAW";
+                return ("RAW", true);
             }
             catch (COMException)
             {
@@ -180,6 +196,6 @@ public static class CaptureHealthProbe
         }
 
         client.SetClientProperties(AudioStreamCategory.Communications, AudioClientStreamOptions.None);
-        return "с обработкой Windows";
+        return ("с обработкой Windows", false);
     }
 }
