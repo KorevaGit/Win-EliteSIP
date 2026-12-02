@@ -221,12 +221,21 @@ public sealed class PhoneService : IDisposable
             _audioHealthWarning = true;
             ShowStatus(StatusSlot.Microphone, "StatusMicStalled", "mic.slash.fill", isWarning: true);
             _audioRepair.Request("проверка вне звонка");
-            ClientEventLog.Shared.Record(ClientEventLog.Kind.Error, ClientEventLog.Level.Warning,
+            ClientEventLog.Shared.Record(ClientEventLog.Kind.Audio, ClientEventLog.Level.Warning,
                 $"гарнитура не отвечает вне звонка: {AudioHealthWatch.Describe(result.Health)}; «{result.DeviceName ?? "—"}»; {result.Detail}");
         }
         else
         {
             if (_audioBadChecks >= AudioAttentionAfterChecks) { HeadsetAttention?.Invoke(false); }
+
+            // Первая проверка после запуска тоже: тревога в Spark, оставшаяся
+            // от прошлого запуска, иначе висела бы до своего срока.
+            if (_audioHealthWarning || !_audioHealthSeen)
+            {
+                RecordHeadsetBack($"гарнитура отвечает: «{result.DeviceName ?? "—"}»");
+            }
+
+            _audioHealthSeen = true;
             _audioBadChecks = 0;
             _lastAudioAttention = DateTimeOffset.MinValue;
             if (_audioHealthWarning)
@@ -247,9 +256,14 @@ public sealed class PhoneService : IDisposable
     /// чего следующий клиент не услышит оператора. В гарнитуру не идёт — она
     /// и не отвечает; колонок нет — остаётся мигание.
     /// </remarks>
+    private static void RecordHeadsetBack(string message) =>
+        ClientEventLog.Shared.Record(ClientEventLog.Kind.Audio, ClientEventLog.Level.Info, message);
+
     private void CallForAttention()
     {
         _log("гарнитура не отвечает и после ремонта: сигнал оператору");
+        ClientEventLog.Shared.Record(ClientEventLog.Kind.Audio, ClientEventLog.Level.Warning,
+            "гарнитура не отвечает и после ремонта — нужно подойти к оператору");
         HeadsetAttention?.Invoke(true);
         _ = Task.Run(AttentionSound);
     }
@@ -1136,10 +1150,14 @@ public sealed class PhoneService : IDisposable
 
         string message = $"звук линии {callId} не поднялся: {failure.Message}; клиент на удержании, восстанавливаем";
         _log(message);
-        ClientEventLog.Shared.Record(ClientEventLog.Kind.Error, ClientEventLog.Level.Warning, message);
+        ClientEventLog.Shared.Record(ClientEventLog.Kind.Audio, ClientEventLog.Level.Warning, message);
         ShowStatus(StatusSlot.Audio, "StatusAudioRecovering", "speaker.slash", isWarning: true);
         _audioRepair.Request("звук не поднялся в звонке");
-        OnUi(() => _audioHealth.RequestSoon("звук не поднялся в звонке"));
+        OnUi(() =>
+        {
+            _audioHealthWarning = true;
+            _audioHealth.RequestSoon("звук не поднялся в звонке");
+        });
         _ = Task.Run(() => RecoverAudioAsync(callId, session));
     }
 
@@ -1188,6 +1206,7 @@ public sealed class PhoneService : IDisposable
                 }
 
                 _log($"звук линии {callId} восстановлен через {since.Elapsed.TotalSeconds:0} с");
+                RecordHeadsetBack($"звук звонка восстановлен через {since.Elapsed.TotalSeconds:0} с");
                 if (held) { await lines.HoldAsync(callId, false).ConfigureAwait(false); }
                 return;
             }
@@ -1234,7 +1253,7 @@ public sealed class PhoneService : IDisposable
 
         string message = $"звук линии {callId}: временно «{choice.Capture.Name}» и «{choice.Render.Name}», пока гарнитура не ответит";
         _log(message);
-        ClientEventLog.Shared.Record(ClientEventLog.Kind.Error, ClientEventLog.Level.Warning, message);
+        ClientEventLog.Shared.Record(ClientEventLog.Kind.Audio, ClientEventLog.Level.Warning, message);
         return choice;
     }
 
@@ -1257,6 +1276,7 @@ public sealed class PhoneService : IDisposable
 
             session.ApplyAudio(original);
             _log($"звук линии {callId} вернулся на «{probe.DeviceName}»");
+            RecordHeadsetBack($"звонок вернулся на гарнитуру «{probe.DeviceName}»");
             return;
         }
     }
@@ -2584,6 +2604,7 @@ public sealed class PhoneService : IDisposable
     private static readonly TimeSpan AudioReturnCheck = TimeSpan.FromSeconds(10);
     private const int AudioFallbackAfterAttempts = 2;
     private bool _audioHealthWarning;
+    private bool _audioHealthSeen;
     private int _audioBadChecks;
     private DateTimeOffset _lastAudioAttention = DateTimeOffset.MinValue;
     private const int AudioAttentionAfterChecks = 2;

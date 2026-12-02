@@ -152,6 +152,19 @@ public sealed class ClientEventLogTests : IDisposable
             });
     }
 
+    /// <summary>Spark поднимает тревогу по виду «audio» — имя вида и есть контракт.</summary>
+    [Fact]
+    public void Headset_events_travel_as_audio_kind()
+    {
+        var log = Make();
+        log.Record(ClientEventLog.Kind.Audio, ClientEventLog.Level.Warning, "гарнитура не отвечает вне звонка");
+
+        using var document = JsonDocument.Parse(File.ReadAllText(FilePath));
+        var item = document.RootElement[0];
+        Assert.Equal("audio", item.GetProperty("kind").GetString());
+        Assert.Equal("warning", item.GetProperty("level").GetString());
+    }
+
     [Fact]
     public void RepeatedErrorWithinMinuteIsDropped()
     {

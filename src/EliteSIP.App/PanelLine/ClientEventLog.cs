@@ -154,6 +154,12 @@ internal sealed class ClientEventLog : IDisposable
         Crash,
         Connection,
         Update,
+
+        /// <summary>
+        /// Гарнитура: warning — не отвечает, info — снова отвечает. По
+        /// последнему такому событию Spark показывает тревогу супервизору.
+        /// </summary>
+        Audio,
     }
 
     internal enum Level
