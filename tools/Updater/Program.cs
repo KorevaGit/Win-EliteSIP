@@ -104,6 +104,7 @@ catch (Exception error)
 async Task<int> RunAsync()
 {
     RelaunchIfPending();
+    UsbAudioPower.Enforce(log);
 
     // Отметки нет — обычное состояние, и молчать о нём надо тоже обычно: строка
     // в журнале каждые десять минут утопила бы в себе всё остальное. Так же

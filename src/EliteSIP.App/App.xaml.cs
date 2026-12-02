@@ -38,6 +38,7 @@ public partial class App : Application, IDisposable
     private AdminAccessState? _access;
     private PanelWindow? _panelWindow;
     private TrayIcon? _tray;
+    private SleepGuard? _sleepGuard;
     private PhoneService? _phone;
     private IncomingCallPresenter? _incoming;
     private PanelLineHost? _panelLine;
@@ -433,7 +434,7 @@ public partial class App : Application, IDisposable
         // Значок в области уведомлений — второй вход к панели и единственный
         // выход из приложения при спрятанной панели.
         _tray = new TrayIcon(model, new TrayIcon.TrayActions(
-            IsPanelVisible: () => _panelWindow?.IsVisible is true,
+            IsPanelVisible: () => _panelWindow is not null && PanelToggle.IsShown(_panelWindow),
             TogglePanel: TogglePanel,
             ShowHistory: ShowHistory,
             ShowSettings: ShowSettings,
@@ -444,6 +445,16 @@ public partial class App : Application, IDisposable
         // приложение окажется запущенным, невидимым и без выхода.
         _panelWindow.AllowsClosing = !_tray.IsAdded;
         Mark("значок");
+
+        _sleepGuard = new SleepGuard(Log);
+        _sleepGuard.Update(!model.IsOfflineByChoice);
+        model.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName is nameof(PanelViewModel.IsOfflineByChoice))
+            {
+                _sleepGuard?.Update(!model.IsOfflineByChoice);
+            }
+        };
 
         // Линия панели (W10): предустановки раз в два часа, отзыв раз в
         // пятнадцать минут. Заводится после панели и телефона, потому что
@@ -1362,19 +1373,10 @@ public partial class App : Application, IDisposable
             return;
         }
 
-        if (_panelWindow.IsVisible)
-        {
-            _panelWindow.Hide();
-            return;
-        }
-
-        _panelWindow.Show();
-        Mark("панель");
-
         // Показанная из области уведомлений панель обязана оказаться сверху:
         // без этого она поднимается за тем окном, из которого её позвали, и
         // выглядит не открывшейся.
-        _panelWindow.Activate();
+        if (PanelToggle.Toggle(_panelWindow)) { Mark("панель"); }
     }
 
     /// <summary>
@@ -1785,6 +1787,9 @@ public partial class App : Application, IDisposable
 
         _tray?.Dispose();
         _tray = null;
+
+        _sleepGuard?.Dispose();
+        _sleepGuard = null;
 
         _panelLine?.Dispose();
         _panelLine = null;
