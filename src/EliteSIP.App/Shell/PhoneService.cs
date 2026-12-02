@@ -188,6 +188,13 @@ public sealed class PhoneService : IDisposable
         _monitor.Start();
 
         _audioRepair = new AudioRepairTrigger(log);
+        AttentionSound = () =>
+        {
+            if (AudioFallback.Find() is AudioFallback.Choice fallback)
+            {
+                _sounds.PlayAttention(fallback.Render.Id);
+            }
+        };
         _audioHealth = new AudioHealthWatch(
             () => IsCallActive || SelfTest.IsRunning,
             () => (_settings.Audio.InputDeviceId, _settings.Audio.WindowsProcessing),
@@ -203,17 +210,48 @@ public sealed class PhoneService : IDisposable
     {
         if (result.NeedsRepair)
         {
+            _audioBadChecks++;
+            DateTimeOffset now = DateTimeOffset.Now;
+            if (_audioBadChecks >= AudioAttentionAfterChecks && now - _lastAudioAttention >= AudioAttentionRepeat)
+            {
+                _lastAudioAttention = now;
+                CallForAttention();
+            }
+
             _audioHealthWarning = true;
             ShowStatus(StatusSlot.Microphone, "StatusMicStalled", "mic.slash.fill", isWarning: true);
             _audioRepair.Request("проверка вне звонка");
             ClientEventLog.Shared.Record(ClientEventLog.Kind.Error, ClientEventLog.Level.Warning,
                 $"гарнитура не отвечает вне звонка: {AudioHealthWatch.Describe(result.Health)}; «{result.DeviceName ?? "—"}»; {result.Detail}");
         }
-        else if (_audioHealthWarning)
+        else
         {
-            _audioHealthWarning = false;
-            ClearStatus(StatusSlot.Microphone);
+            if (_audioBadChecks >= AudioAttentionAfterChecks) { HeadsetAttention?.Invoke(false); }
+            _audioBadChecks = 0;
+            _lastAudioAttention = DateTimeOffset.MinValue;
+            if (_audioHealthWarning)
+            {
+                _audioHealthWarning = false;
+                ClearStatus(StatusSlot.Microphone);
+            }
         }
+    }
+
+    /// <summary>
+    /// Ремонт не помог: сказать оператору так, чтобы он заметил без панели —
+    /// сигналом в колонки и миганием кнопки в панели задач.
+    /// </summary>
+    ///
+    /// <remarks>
+    /// Звучит и при выключенных системных звуках: это не подсказка, а то, без
+    /// чего следующий клиент не услышит оператора. В гарнитуру не идёт — она
+    /// и не отвечает; колонок нет — остаётся мигание.
+    /// </remarks>
+    private void CallForAttention()
+    {
+        _log("гарнитура не отвечает и после ремонта: сигнал оператору");
+        HeadsetAttention?.Invoke(true);
+        _ = Task.Run(AttentionSound);
     }
 
     /// <summary>
@@ -733,6 +771,15 @@ public sealed class PhoneService : IDisposable
     internal Action<bool, ReadOnlyMemory<byte>>? SipTrace { get; set; }
 
     internal Action? IncomingOffered { get; set; }
+
+    /// <summary>
+    /// Гарнитура не отвечает и ремонт не помог: окно должно мигать (<c>true</c>)
+    /// или перестать (<c>false</c>). Зовётся с потока окна.
+    /// </summary>
+    internal Action<bool>? HeadsetAttention { get; set; }
+
+    /// <summary>Сигнал в колонки. Подменяется в проверках, чтобы не звучать на машине разработчика.</summary>
+    internal Action AttentionSound { get; set; }
 
     private void Offer(SipIncomingCall call)
     {
@@ -2537,6 +2584,10 @@ public sealed class PhoneService : IDisposable
     private static readonly TimeSpan AudioReturnCheck = TimeSpan.FromSeconds(10);
     private const int AudioFallbackAfterAttempts = 2;
     private bool _audioHealthWarning;
+    private int _audioBadChecks;
+    private DateTimeOffset _lastAudioAttention = DateTimeOffset.MinValue;
+    private const int AudioAttentionAfterChecks = 2;
+    private static readonly TimeSpan AudioAttentionRepeat = TimeSpan.FromMinutes(2);
     private readonly Dictionary<StatusSlot, (string Key, string Glyph, bool IsWarning, DateTimeOffset? Until)> _statuses = [];
     private bool _wasRegistered;
     private DateTimeOffset? _registeringSince;

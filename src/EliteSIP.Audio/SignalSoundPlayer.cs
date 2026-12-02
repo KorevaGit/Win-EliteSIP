@@ -375,6 +375,12 @@ public sealed class SignalSoundPlayer : IDisposable
 
     internal static ISampleProvider CreateConnectedTone() => new ConnectedToneProvider();
 
+    /// <summary>
+    /// Сигнал «гарнитура не отвечает» — в колонки, а не в зависшую гарнитуру:
+    /// оператор её не слышит, а по экрану видно не сразу.
+    /// </summary>
+    public void PlayAttention(string? deviceId) => PlayCue(new AttentionToneProvider(), deviceId);
+
     public void Dispose()
     {
         lock (_gate)
@@ -730,6 +736,28 @@ public sealed class SignalSoundPlayer : IDisposable
     }
 
     /// <summary>Отбой: две мягкие ноты вниз, ре и ля.</summary>
+    /// <summary>Три ноты вверх-вниз-вверх, вдвое длиннее отбоя: не спутать с ним.</summary>
+    private sealed class AttentionToneProvider() : ToneProvider(0.6)
+    {
+        private const int NoteSamples = Rate * 22 / 100;
+        private const int Ramp = Rate * 15 / 1000;
+
+        private static readonly (double, double)[] High = [(880.00, 0.08), (1760.00, 0.02)];
+        private static readonly (double, double)[] Low = [(659.25, 0.08), (1318.51, 0.02)];
+
+        protected override double? ValueAt(long sample)
+        {
+            if (sample >= NoteSamples * 3)
+            {
+                return null;
+            }
+
+            long inNote = sample % NoteSamples;
+            return Partials(inNote, sample / NoteSamples == 1 ? Low : High)
+                * Envelope(inNote, NoteSamples, Ramp);
+        }
+    }
+
     private sealed class HangUpToneProvider() : ToneProvider(1)
     {
         private const int NoteSamples = Rate * 12 / 100;

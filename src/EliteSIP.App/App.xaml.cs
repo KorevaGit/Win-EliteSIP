@@ -284,6 +284,13 @@ public partial class App : Application, IDisposable
         _phone.IncomingOffered = () => _updateOffer?.Close();
         _phone.Answered = () => Dispatcher.BeginInvoke(ShowPanel);
         _phone.RecoverConnection = () => Reconnect("канал закрыт");
+        _phone.HeadsetAttention = on =>
+        {
+            if (_panelWindow is null) { return; }
+            nint handle = new System.Windows.Interop.WindowInteropHelper(_panelWindow).Handle;
+            if (on) { Incoming.IncomingCallWindow.FlashTaskbar(handle); }
+            else { Incoming.IncomingCallWindow.StopFlashingTaskbar(handle); }
+        };
         Mark("телефон");
         _responsiveness = new ResponsivenessWatch(Dispatcher, Log);
 
