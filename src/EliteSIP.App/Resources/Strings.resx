@@ -1330,6 +1330,9 @@
     <value>Headset not responding — using computer speakers and microphone</value>
   </data>
   <data name="StatusAudioRecovering" xml:space="preserve">
+    <value>Headset not responding. Restoring audio…</value>
+  </data>
+  <data name="StatusAudioRecoveringOnHold" xml:space="preserve">
     <value>Headset not responding — caller on hold, restoring audio</value>
   </data>
   <data name="StatusAudioRecoveryRerouting" xml:space="preserve">

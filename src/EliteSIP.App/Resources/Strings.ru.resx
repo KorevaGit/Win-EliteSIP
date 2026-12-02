@@ -1308,6 +1308,9 @@
     <value>Гарнитура не отвечает — звук идёт через колонки и микрофон компьютера</value>
   </data>
   <data name="StatusAudioRecovering" xml:space="preserve">
+    <value>Гарнитура не отвечает, восстанавливаем звук…</value>
+  </data>
+  <data name="StatusAudioRecoveringOnHold" xml:space="preserve">
     <value>Гарнитура не отвечает — клиент на удержании, восстанавливаем звук</value>
   </data>
   <data name="StatusAudioRecoveryRerouting" xml:space="preserve">

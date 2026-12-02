@@ -48,6 +48,7 @@ internal static class PresetApply
         ApplyTlsTrust(settings, fields.AcceptsAnyTLSCertificate);
         ApplyTransport(settings, fields.Transport);
         ApplyAutoAnswer(settings, fields.AutoAnswer, fields.AutoAnswerNumbers);
+        settings.Panel.AutoHoldOnAudioFailure = fields.AutoHoldOnAudioFailure;
 
         if (fields.MasksMobileNumbers is bool masks)
         {

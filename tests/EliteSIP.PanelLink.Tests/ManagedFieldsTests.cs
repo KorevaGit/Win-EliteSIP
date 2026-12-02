@@ -3,6 +3,13 @@ namespace EliteSIP.PanelLink.Tests;
 /// <summary>Управляемые поля.</summary>
 public sealed class ManagedFieldsTests
 {
+    [Theory]
+    [InlineData("{}", false)]
+    [InlineData("""{"autoHoldOnAudioFailure":true}""", true)]
+    [InlineData("""{"autoHoldOnAudioFailure":false}""", false)]
+    public void Автоудержание_выключено_без_явного_включения(string json, bool enabled)
+        => Assert.Equal(enabled, ManagedFields.Parse(json).AutoHoldOnAudioFailure);
+
     /// <summary>
     /// Главное правило всей линии, и цена его нарушения названа в оригинале:
     /// предустановка, написанная ради макросов, молча стёрла бы политику защиты

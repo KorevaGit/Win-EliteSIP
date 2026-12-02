@@ -30,6 +30,7 @@ public enum PanelMode
 public sealed class PanelSettings : Observable
 {
     public EliteSIP.PanelLink.SleepPolicy? SleepPolicy { get; set; }
+    public bool AutoHoldOnAudioFailure { get; set; }
 
     private string _pendingWorkFormat = string.Empty;
     public string PendingWorkFormat

@@ -1217,7 +1217,7 @@ public sealed class PhoneService : IDisposable
             return;
         }
 
-        string message = $"звук линии {callId} не поднялся: {failure.Message}; клиент на удержании, восстанавливаем";
+        string message = $"звук линии {callId} не поднялся: {failure.Message}; восстанавливаем звук";
         _log(message);
         RecordAudioRepair("открытие тракта", message, _settings.Audio.InputDeviceName ?? _settings.Audio.InputDeviceId);
         ShowStatus(StatusSlot.AudioRecovery, "StatusAudioRecovering", "speaker.slash", isWarning: true);
@@ -1241,7 +1241,13 @@ public sealed class PhoneService : IDisposable
                 return;
             }
 
-            bool held = await lines.HoldAsync(callId, true).ConfigureAwait(false);
+            bool held = _settings.Panel.Mode == PanelMode.Managed
+                && _settings.Panel.AutoHoldOnAudioFailure
+                && await lines.HoldAsync(callId, true).ConfigureAwait(false);
+            if (held)
+            {
+                ShowStatus(StatusSlot.AudioRecovery, "StatusAudioRecoveringOnHold", "speaker.slash", isWarning: true);
+            }
             OnUi(SyncLines);
             VoiceAudioConfiguration original = AudioConfiguration();
             int attempts = 0;
@@ -2774,7 +2780,7 @@ public sealed class PhoneService : IDisposable
     private readonly AudioHealthWatch _audioHealth;
     private readonly AudioRepairTrigger _audioRepair;
     private readonly ConcurrentDictionary<string, long> _recovering = new();
-    private static readonly TimeSpan CallAudioStartDeadline = TimeSpan.FromMilliseconds(1500);
+    private static readonly TimeSpan CallAudioStartDeadline = TimeSpan.FromSeconds(7);
     private const int AudioRecoveryRoutingMilliseconds = 12_000;
     private static readonly TimeSpan AudioRecoveryRetry = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan AudioReturnCheck = TimeSpan.FromSeconds(10);

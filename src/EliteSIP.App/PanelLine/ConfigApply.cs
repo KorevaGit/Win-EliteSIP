@@ -73,6 +73,7 @@ internal static class ConfigApply
         {
             settings.Panel.PresetID = config.PresetID;
             settings.Panel.AppliedRevision = 0;
+            settings.Panel.AutoHoldOnAudioFailure = false;
         }
 
         if (config.PresetName.Length > 0)
