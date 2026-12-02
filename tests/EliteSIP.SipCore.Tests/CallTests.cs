@@ -434,11 +434,14 @@ public sealed class CallTests
     }
 
     /// <summary>Собирает все события звонка до его конца.</summary>
-    private static Task<List<SipCallEvent>> CollectAsync(SipOutgoingCall call) => Task.Run(async () =>
+    private static Task<List<SipCallEvent>> CollectAsync(
+        SipOutgoingCall call,
+        System.Collections.Concurrent.ConcurrentQueue<SipCallEvent>? seen = null) => Task.Run(async () =>
     {
         List<SipCallEvent> events = [];
         await foreach (SipCallEvent value in call.Events)
         {
+            seen?.Enqueue(value);
             events.Add(value);
         }
         return events;
@@ -486,7 +489,8 @@ public sealed class CallTests
         using SipUserAgent agent = await MakeAgentAsync(server);
 
         SipOutgoingCall call = agent.PlaceCall("600", SdpOffer());
-        Task<List<SipCallEvent>> collector = CollectAsync(call);
+        var seen = new System.Collections.Concurrent.ConcurrentQueue<SipCallEvent>();
+        Task<List<SipCallEvent>> collector = CollectAsync(call, seen);
 
         Assert.True(await WaitForSignedInviteAsync(server));
         SipRequest invite = LastInvite(server);
@@ -496,6 +500,10 @@ public sealed class CallTests
         server.Inject(EarlyMedia(invite));
         server.Inject(EarlyMedia(invite));
 
+        // Ждётся само событие, а не «звонит»: состояние выставляется раньше,
+        // чем событие ранних медиа уходит в поток, и отбой в этот миг его
+        // законно гасит — линии уже нет.
+        Assert.True(await TestSupport.WaitUntilAsync(() => seen.OfType<SipCallEvent.EarlyMedia>().Any()));
         Assert.True(await TestSupport.WaitUntilAsync(() => agent.CallState is SipCallState.Ringing));
 
         // Отбой во время ранних медиа: звонок кончается как обычно, ранний
