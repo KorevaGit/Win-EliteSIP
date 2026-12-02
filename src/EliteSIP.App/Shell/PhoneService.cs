@@ -187,6 +187,7 @@ public sealed class PhoneService : IDisposable
         _monitor.Tick += (_, _) => MonitorTick();
         _monitor.Start();
 
+        _audioRepair = new AudioRepairTrigger(log);
         _audioHealth = new AudioHealthWatch(
             () => IsCallActive || SelfTest.IsRunning,
             () => (_settings.Audio.InputDeviceId, _settings.Audio.WindowsProcessing),
@@ -204,6 +205,7 @@ public sealed class PhoneService : IDisposable
         {
             _audioHealthWarning = true;
             ShowStatus(StatusSlot.Microphone, "StatusMicStalled", "mic.slash.fill", isWarning: true);
+            _audioRepair.Request("проверка вне звонка");
             ClientEventLog.Shared.Record(ClientEventLog.Kind.Error, ClientEventLog.Level.Warning,
                 $"гарнитура не отвечает вне звонка: {AudioHealthWatch.Describe(result.Health)}; «{result.DeviceName ?? "—"}»; {result.Detail}");
         }
@@ -1089,6 +1091,7 @@ public sealed class PhoneService : IDisposable
         _log(message);
         ClientEventLog.Shared.Record(ClientEventLog.Kind.Error, ClientEventLog.Level.Warning, message);
         ShowStatus(StatusSlot.Audio, "StatusAudioRecovering", "speaker.slash", isWarning: true);
+        _audioRepair.Request("звук не поднялся в звонке");
         OnUi(() => _audioHealth.RequestSoon("звук не поднялся в звонке"));
         _ = Task.Run(() => RecoverAudioAsync(callId, session));
     }
@@ -2454,6 +2457,7 @@ public sealed class PhoneService : IDisposable
 
     private readonly DispatcherTimer _monitor;
     private readonly AudioHealthWatch _audioHealth;
+    private readonly AudioRepairTrigger _audioRepair;
     private readonly ConcurrentDictionary<string, byte> _recovering = new();
     private static readonly TimeSpan AudioRecoveryRetry = TimeSpan.FromSeconds(3);
     private bool _audioHealthWarning;
@@ -2566,6 +2570,7 @@ public sealed class PhoneService : IDisposable
 
             case VoiceAudioEvent.InputStalled:
                 ShowStatus(StatusSlot.Microphone, "StatusMicStalled", "mic.slash.fill", isWarning: true);
+                _audioRepair.Request("микрофон не отдаёт звук в звонке");
                 OnUi(() =>
                 {
                     _audioHealthWarning = true;

@@ -271,6 +271,22 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
     Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""$s = New-Object -ComObject Schedule.Service; $s.Connect(); $t = $s.GetFolder('\{#AppName}').GetTask('Update'); $t.SetSecurityDescriptor('D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FRFX;;;AU)', 0)"""; \
     Flags: runhidden; StatusMsg: "Права на задачу обновления..."
 
+; Задача ремонта звука (с декабря 2026): перезапуск зависшей USB-гарнитуры.
+;
+; Оператор делал это руками — выключал и включал устройство в диспетчере, — а
+; права на это есть только у администратора. Задача без триггеров: её будит
+; приложение, когда гарнитура не отдаёт звук. Аргумент `--repair-audio` задан
+; здесь, установщиком, и от того, кто будит, не приходит: что перезапускать и
+; как часто, обновляльщик решает сам (см. `AudioRepair`). Права оператору —
+; те же два, что на задачу обновления: прочитать и выполнить.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
+    Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""Register-ScheduledTask -Force -TaskPath '\{#AppName}\' -TaskName AudioRepair -Action (New-ScheduledTaskAction -Execute '{app}\{#UpdaterExe}' -Argument '--repair-audio') -Principal (New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest) -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)) | Out-Null"""; \
+    Flags: runhidden; StatusMsg: "Задача ремонта звука..."
+
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
+    Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""$s = New-Object -ComObject Schedule.Service; $s.Connect(); $t = $s.GetFolder('\{#AppName}').GetTask('AudioRepair'); $t.SetSecurityDescriptor('D:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FRFX;;;AU)', 0)"""; \
+    Flags: runhidden; StatusMsg: "Права на задачу ремонта звука..."
+
 ; Запуск после установки — только при обычной установке. При обновлении
 ; (`/SILENT`) приложение поднимает обновляльщик сам, в сеансе оператора: то, что
 ; запущено отсюда под SYSTEM, оказалось бы в нулевом сеансе и никому не видно.
@@ -325,6 +341,10 @@ Filename: "{sys}\schtasks.exe"; \
 Filename: "{sys}\schtasks.exe"; \
     Parameters: "/Delete /F /TN ""{#AppName}\Install"""; \
     Flags: runhidden; RunOnceId: "RemoveInstallTask"
+
+Filename: "{sys}\schtasks.exe"; \
+    Parameters: "/Delete /F /TN ""{#AppName}\AudioRepair"""; \
+    Flags: runhidden; RunOnceId: "RemoveAudioRepairTask"
 
 Filename: "{sys}\taskkill.exe"; Parameters: "/IM ""{#UpdaterExe}"" /F"; \
     Flags: runhidden skipifdoesntexist; RunOnceId: "ForceUpdaterToClose"

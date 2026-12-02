@@ -67,12 +67,13 @@ internal static class UsbAudioPower
         return interfaceMark < 0 ? device : device[..interfaceMark];
     }
 
-    private static void EnforceDevices(UpdaterLog log)
+    /// <summary>Все USB-экземпляры из реестра, в том числе давно отключённые.</summary>
+    internal static List<UsbInstance> ReadInstances()
     {
-        using RegistryKey? usb = Registry.LocalMachine.OpenSubKey(UsbEnum);
-        if (usb is null) { return; }
-
         var instances = new List<UsbInstance>();
+        using RegistryKey? usb = Registry.LocalMachine.OpenSubKey(UsbEnum);
+        if (usb is null) { return instances; }
+
         foreach (string device in usb.GetSubKeyNames())
         {
             using RegistryKey? deviceKey = usb.OpenSubKey(device);
@@ -85,7 +86,15 @@ internal static class UsbAudioPower
             }
         }
 
-        foreach (UsbInstance target in AudioTargets(instances))
+        return instances;
+    }
+
+    private static void EnforceDevices(UpdaterLog log)
+    {
+        using RegistryKey? usb = Registry.LocalMachine.OpenSubKey(UsbEnum);
+        if (usb is null) { return; }
+
+        foreach (UsbInstance target in AudioTargets(ReadInstances()))
         {
             using RegistryKey parameters = usb.CreateSubKey($@"{target.Device}\{target.Instance}\Device Parameters", writable: true);
             var changed = DeviceValues.Where(name => parameters.GetValue(name) is not int value || value != 0).ToList();
