@@ -188,7 +188,7 @@ public sealed class PhoneService : IDisposable
         _monitor.Tick += (_, _) => MonitorTick();
         _monitor.Start();
 
-        _audioRepair = new AudioRepairTrigger(log);
+        _audioRepair = new AudioRepairTrigger(log, report: OnAudioRepairReport);
         AttentionSound = () =>
         {
             if (AudioFallback.Find() is AudioFallback.Choice fallback)
@@ -203,6 +203,20 @@ public sealed class PhoneService : IDisposable
             _log,
             action => _dispatcher.BeginInvoke(action),
             probeFallback: ProbeIdleFallbackAsync);
+    }
+
+    private void OnAudioRepairReport(string result)
+    {
+        RecordAudioRepair("перезапуск Windows", result);
+        OnUi(() =>
+        {
+            if (_disposed) { return; }
+            if (_stalledInput is { } stalled)
+            {
+                _stalledInput = (stalled.Device, DateTimeOffset.UtcNow.AddSeconds(5));
+            }
+            _audioHealth.RequestSoon("задача ремонта завершилась");
+        });
     }
 
     private async Task<CaptureProbeResult?> ProbeIdleFallbackAsync(CaptureProbeResult primary)
@@ -233,9 +247,13 @@ public sealed class PhoneService : IDisposable
 
             _audioHealthWarning = true;
             ShowStatus(StatusSlot.Microphone, "StatusMicStalled", "mic.slash.fill", isWarning: true);
-            _audioRepair.Request("проверка вне звонка");
-            ClientEventLog.Shared.Record(ClientEventLog.Kind.Audio, ClientEventLog.Level.Warning,
-                $"гарнитура не отвечает вне звонка: {AudioHealthWatch.Describe(result.Health)}; «{result.DeviceName ?? "—"}»; {result.Detail}");
+            string detail = $"{AudioHealthWatch.Describe(result.Health)}; {result.Detail}";
+            RecordAudioRepair("проверка вне звонка", detail, result.DeviceName ?? result.DeviceId);
+            if (_audioBadChecks >= AudioAttentionAfterChecks && !_audioRepair.IsRunning)
+            {
+                RecordHeadsetFailure($"гарнитура не отвечает после ремонта: {detail}; «{result.DeviceName ?? result.DeviceId ?? "—"}»");
+            }
+            RequestAudioRepair("проверка вне звонка", result.DeviceName ?? result.DeviceId);
         }
         else
         {
@@ -272,11 +290,24 @@ public sealed class PhoneService : IDisposable
     private static void RecordHeadsetBack(string message) =>
         ClientEventLog.Shared.Record(ClientEventLog.Kind.Audio, ClientEventLog.Level.Info, message);
 
+    private static void RecordHeadsetFailure(string message) =>
+        ClientEventLog.Shared.Record(ClientEventLog.Kind.Audio, ClientEventLog.Level.Warning, message);
+
+    private static void RecordAudioRepair(string stage, string result, string? device = null) =>
+        ClientEventLog.Shared.Record(ClientEventLog.Kind.AudioRepair, ClientEventLog.Level.Info,
+            device is null ? $"{stage}: {result}" : $"{stage}: «{device}» — {result}");
+
+    private void RequestAudioRepair(string reason, string? device)
+    {
+        if (_audioRepair.Request(reason))
+        {
+            RecordAudioRepair("перезапуск Windows", $"задача запрошена ({reason})", device);
+        }
+    }
+
     private void CallForAttention()
     {
         _log("гарнитура не отвечает и после ремонта: сигнал оператору");
-        ClientEventLog.Shared.Record(ClientEventLog.Kind.Audio, ClientEventLog.Level.Warning,
-            "гарнитура не отвечает и после ремонта — нужно подойти к оператору");
         HeadsetAttention?.Invoke(true);
         _ = Task.Run(AttentionSound);
     }
@@ -1190,9 +1221,9 @@ public sealed class PhoneService : IDisposable
 
         string message = $"звук линии {callId} не поднялся: {failure.Message}; клиент на удержании, восстанавливаем";
         _log(message);
-        ClientEventLog.Shared.Record(ClientEventLog.Kind.Audio, ClientEventLog.Level.Warning, message);
+        RecordAudioRepair("открытие тракта", message, _settings.Audio.InputDeviceName ?? _settings.Audio.InputDeviceId);
         ShowStatus(StatusSlot.AudioRecovery, "StatusAudioRecovering", "speaker.slash", isWarning: true);
-        _audioRepair.Request("звук не поднялся в звонке");
+        RequestAudioRepair("звук не поднялся в звонке", _settings.Audio.InputDeviceName ?? _settings.Audio.InputDeviceId);
         OnUi(() =>
         {
             _audioHealthWarning = true;
@@ -1218,6 +1249,7 @@ public sealed class PhoneService : IDisposable
             int attempts = 0;
             bool fallbackTried = false;
             bool failureShown = false;
+            bool failureReported = false;
             while (IsLiveSession(callId, session))
             {
                 await Task.Delay(AudioRecoveryRetry).ConfigureAwait(false);
@@ -1231,14 +1263,23 @@ public sealed class PhoneService : IDisposable
                 {
                     session.ResumeAudio();
                 }
-                catch (VoiceAudioException)
+                catch (VoiceAudioException failure)
                 {
+                    if (attempts <= 3)
+                    {
+                        RecordAudioRepair("повторное открытие тракта", $"попытка {attempts}: {failure.Message}", original.InputDeviceId);
+                    }
                     if (!failureShown && attempts >= 3)
                     {
                         failureShown = true;
                         _recovering[callId] = 0;
                         ShowStatus(StatusSlot.AudioRecovery, "StatusAudioRecoveryFailed", "speaker.slash", isWarning: true);
                         AttentionSound();
+                    }
+                    if (failureShown && !failureReported && !_audioRepair.IsRunning)
+                    {
+                        failureReported = true;
+                        RecordHeadsetFailure($"звук линии {callId} не восстановился после ремонта: {failure.Message}; «{original.InputDeviceId ?? "системный вход"}»");
                     }
 
                     if (attempts < AudioFallbackAfterAttempts || fallbackTried) { continue; }
@@ -1257,6 +1298,7 @@ public sealed class PhoneService : IDisposable
                 }
 
                 _log($"звук линии {callId} восстановлен через {since.Elapsed.TotalSeconds:0} с");
+                RecordAudioRepair("повторное открытие тракта", "звук восстановлен", original.InputDeviceId);
                 RecordHeadsetBack($"звук звонка восстановлен через {since.Elapsed.TotalSeconds:0} с");
                 if (held) { await lines.HoldAsync(callId, false).ConfigureAwait(false); }
                 recovered = true;
@@ -1291,6 +1333,7 @@ public sealed class PhoneService : IDisposable
         if (AudioFallback.Find() is not AudioFallback.Choice choice)
         {
             _log($"звук линии {callId}: запасного звука нет — встроенной карты с микрофоном и выводом не найдено");
+            RecordAudioRepair("запасной звук", "встроенная карта с микрофоном и выводом отсутствует");
             return null;
         }
 
@@ -1298,6 +1341,7 @@ public sealed class PhoneService : IDisposable
         if (probe.Health != CaptureHealth.Healthy || !IsLiveSession(callId, session))
         {
             _log($"звук линии {callId}: запасной микрофон «{choice.Capture.Name}» не годится — {AudioHealthWatch.Describe(probe.Health)}");
+            RecordAudioRepair("запасной звук", AudioHealthWatch.Describe(probe.Health), choice.Capture.Name);
             return null;
         }
 
@@ -1310,12 +1354,13 @@ public sealed class PhoneService : IDisposable
         {
             session.ApplyAudio(original);
             _log($"звук линии {callId}: запасной звук не поднялся — {failure.Message}");
+            RecordAudioRepair("запасной звук", failure.Message, choice.Capture.Name);
             return null;
         }
 
         string message = $"звук линии {callId}: временно «{choice.Capture.Name}» и «{choice.Render.Name}», пока гарнитура не ответит";
         _log(message);
-        ClientEventLog.Shared.Record(ClientEventLog.Kind.Audio, ClientEventLog.Level.Warning, message);
+        RecordAudioRepair("запасной звук", "подключён", choice.Capture.Name);
         return choice;
     }
 
@@ -1335,6 +1380,7 @@ public sealed class PhoneService : IDisposable
         }
 
         _audioHealth.DeviceChanged += OnDeviceChanged;
+        bool failureReported = false;
         try
         {
             while (IsLiveSession(callId, session))
@@ -1347,12 +1393,18 @@ public sealed class PhoneService : IDisposable
                 var probe = await CaptureHealthProbe.RunExactAsync(original.InputDeviceId, original.WindowsProcessing).ConfigureAwait(false);
                 if (probe.Health != CaptureHealth.Healthy || probe.DeviceId == fallback.Capture.Id)
                 {
+                    if (!failureReported && !_audioRepair.IsRunning)
+                    {
+                        failureReported = true;
+                        RecordHeadsetFailure($"гарнитура не вернулась после ремонта, звонок на запасном звуке: {AudioHealthWatch.Describe(probe.Health)}; «{probe.DeviceName ?? original.InputDeviceId ?? "системный вход"}»");
+                    }
                     continue;
                 }
 
                 if (!IsLiveSession(callId, session)) { return false; }
                 session.ApplyAudio(original);
                 _log($"звук линии {callId} вернулся на «{probe.DeviceName}»");
+                RecordAudioRepair("возврат с запасного звука", "гарнитура отдаёт звук", probe.DeviceName);
                 RecordHeadsetBack($"звонок вернулся на гарнитуру «{probe.DeviceName}»");
                 return true;
             }
@@ -2707,6 +2759,7 @@ public sealed class PhoneService : IDisposable
     private const int AudioFallbackAfterAttempts = 2;
     private bool _audioHealthWarning;
     private bool _audioHealthSeen;
+    private (string Device, DateTimeOffset CheckAfter)? _stalledInput;
     private int _audioBadChecks;
     private DateTimeOffset _lastAudioAttention = DateTimeOffset.MinValue;
     private const int AudioAttentionAfterChecks = 2;
@@ -2814,18 +2867,31 @@ public sealed class PhoneService : IDisposable
                 ShowStatus(StatusSlot.Audio, "StatusAudioLost", "speaker.slash", isWarning: true);
                 break;
 
-            case VoiceAudioEvent.InputSilent:
+            case VoiceAudioEvent.InputSilent silent:
                 ShowStatus(StatusSlot.Microphone, "StatusMicSilent", "mic.slash.fill", isWarning: true);
+                RecordAudioRepair("захват", "кадры идут, цифровая тишина", silent.DeviceName);
                 break;
 
-            case VoiceAudioEvent.InputStalled:
+            case VoiceAudioEvent.InputPollingRecovery recovery:
+                RecordAudioRepair("пересборка без RAW с опросом по таймеру",
+                    recovery.HasFrames ? "кадры снова идут" : "захват по событиям не отдавал кадров", recovery.DeviceName);
+                if (recovery.HasFrames)
+                {
+                    OnUi(() => _stalledInput = null);
+                    RecordHeadsetBack($"микрофон снова отдаёт кадры: «{recovery.DeviceName}»");
+                }
+                break;
+
+            case VoiceAudioEvent.InputStalled stalled:
                 ShowStatus(StatusSlot.Microphone, "StatusMicStalled", "mic.slash.fill", isWarning: true);
-                _audioRepair.Request("микрофон не отдаёт звук в звонке");
+                RecordAudioRepair("захват после пересборки", "нет кадров", stalled.DeviceName);
                 OnUi(() =>
                 {
+                    _stalledInput = (stalled.DeviceName, DateTimeOffset.UtcNow.AddSeconds(8));
                     _audioHealthWarning = true;
                     _audioHealth.RequestSoon("микрофон не отдавал звук в звонке");
                 });
+                RequestAudioRepair("микрофон не отдаёт звук в звонке", stalled.DeviceName);
                 break;
         }
     }
@@ -2834,6 +2900,15 @@ public sealed class PhoneService : IDisposable
     private void MonitorTick()
     {
         _ = _audioHealth.TickAsync();
+        if (!IsCallActive)
+        {
+            _stalledInput = null;
+        }
+        else if (_stalledInput is { } stalled && stalled.CheckAfter <= DateTimeOffset.UtcNow && !_audioRepair.IsRunning)
+        {
+            _stalledInput = null;
+            RecordHeadsetFailure($"микрофон не отдаёт кадры после ремонта: «{stalled.Device}»");
+        }
 
         if (_registeringSince is { } since
             && _wasRegistered

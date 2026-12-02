@@ -158,11 +158,13 @@ public sealed class ClientEventLogTests : IDisposable
     {
         var log = Make();
         log.Record(ClientEventLog.Kind.Audio, ClientEventLog.Level.Warning, "гарнитура не отвечает вне звонка");
+        log.Record(ClientEventLog.Kind.AudioRepair, ClientEventLog.Level.Info, "перезапуск Windows: задача запрошена");
 
         using var document = JsonDocument.Parse(File.ReadAllText(FilePath));
         var item = document.RootElement[0];
         Assert.Equal("audio", item.GetProperty("kind").GetString());
         Assert.Equal("warning", item.GetProperty("level").GetString());
+        Assert.Equal("audio_repair", document.RootElement[1].GetProperty("kind").GetString());
     }
 
     [Fact]

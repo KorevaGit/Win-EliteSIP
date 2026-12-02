@@ -50,6 +50,8 @@ public abstract record VoiceAudioEvent
     /// лечится переподключением устройства, а не подсказкой оператору.
     /// </summary>
     public sealed record InputStalled(string DeviceName) : VoiceAudioEvent;
+
+    public sealed record InputPollingRecovery(string DeviceName, bool HasFrames) : VoiceAudioEvent;
 }
 
 /// <summary>Кадр для воспроизведения вместе с признаком, настоящий он или спрятанный.</summary>

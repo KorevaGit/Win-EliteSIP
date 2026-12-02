@@ -156,10 +156,11 @@ internal sealed class ClientEventLog : IDisposable
         Update,
 
         /// <summary>
-        /// Гарнитура: warning — не отвечает, info — снова отвечает. По
+        /// Гарнитура: warning — не отвечает после ремонта, info — снова отвечает. По
         /// последнему такому событию Spark показывает тревогу супервизору.
         /// </summary>
         Audio,
+        AudioRepair,
     }
 
     internal enum Level

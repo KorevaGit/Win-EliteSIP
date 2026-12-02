@@ -157,6 +157,7 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
 
     private bool _captureRaw;
     private bool _capturePolling;
+    private volatile bool _awaitingCaptureAfterStall;
 
     /// <summary>
     /// Замены молчащих виртуальных микрофонов: виртуальный → настоящий, на
@@ -1127,6 +1128,7 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
     [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(_captureFormat))]
     private void OpenCaptureForBuild(WaveFormat renderFormat)
     {
+        _awaitingCaptureAfterStall = false;
         _inputDeviceId = _inputDeviceName = null;
         _inputIsHeadset = false;
         _captureFormat = WaveFormat.CreateIeeeFloatWaveFormat(renderFormat.SampleRate, 1);
@@ -1485,12 +1487,15 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
         {
             if (_captureRaw) { RawUnsafeInputs.TryAdd(current, 0); }
             Diagnostic($"микрофон «{_inputDeviceName}» не отдал ни одного кадра — пересобираем без RAW с опросом по таймеру");
+            Report(new VoiceAudioEvent.InputPollingRecovery(_inputDeviceName ?? string.Empty, HasFrames: false));
             _supervisor?.Notify("микрофон не отдаёт кадры в режиме событий");
             return;
         }
 
         if (stalled)
         {
+            PollingInputs[current] = 0;
+            _awaitingCaptureAfterStall = true;
             Diagnostic(
                 $"микрофон «{_inputDeviceName}» не отдаёт звук: за {SilenceWindow.TotalSeconds:0.#} с ни одного кадра — устройство не отвечает в Windows");
             Report(new VoiceAudioEvent.InputStalled(_inputDeviceName ?? string.Empty));
@@ -1538,6 +1543,10 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
 
         AudioCaptureClient capture = client.AudioCaptureClient;
         EventWaitHandle? ready = _captureReady;
+        string? inputId = _inputDeviceId;
+        string inputName = _inputDeviceName ?? string.Empty;
+        bool pollingUnverified = ready is null && inputId is not null
+            && PollingInputs.TryGetValue(inputId, out byte state) && state == 0;
         int channels = format.Channels;
         SampleLayout layout = _captureLayout;
         float[] channelPeaks = _captureChannelPeaks;
@@ -1569,6 +1578,16 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
 
                     if (frames > 0 && frames <= mono.Length)
                     {
+                        if (pollingUnverified || _awaitingCaptureAfterStall)
+                        {
+                            pollingUnverified = false;
+                            _awaitingCaptureAfterStall = false;
+                            if (inputId is not null && PollingInputs.TryUpdate(inputId, 1, 0))
+                            {
+                                Report(new VoiceAudioEvent.InputPollingRecovery(inputName, HasFrames: true));
+                            }
+                        }
+
                         // Флаг «тишина» означает, что буфер читать не надо:
                         // система отдаёт в нём что угодно. До 1 октября 2026
                         // это соблюдалось только для пиков в журнале, а сам

@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text.Json;
+using EliteSIP.PanelLink;
 
 namespace EliteSIP.Updater;
 
@@ -32,6 +34,7 @@ internal static class AudioRepair
         if (!IsAllowed(history, now, out string why))
         {
             log.Write($"ремонт звука пропущен: {why}");
+            WriteReport(log, new(now, $"пропущен: {why}", []));
             return 0;
         }
 
@@ -39,18 +42,38 @@ internal static class AudioRepair
         if (targets.Count == 0)
         {
             log.Write("ремонт звука: подключённых USB-гарнитур нет");
+            WriteReport(log, new(now, "подключённых USB-гарнитур нет", []));
             return 0;
         }
 
         history.Add(now);
         WriteHistory(history.Where(moment => now - moment < TimeSpan.FromHours(1)));
 
+        var outcomes = new List<string>(targets.Count);
         foreach (string target in targets)
         {
-            log.Write($"ремонт звука: {target} — {Restart(target)}");
+            string outcome = $"{target} — {Restart(target)}";
+            outcomes.Add(outcome);
+            log.Write($"ремонт звука: {outcome}");
         }
 
+        WriteReport(log, new(now, "завершён", [.. outcomes]));
         return 0;
+    }
+
+    private static void WriteReport(UpdaterLog log, AudioRepairReport report)
+    {
+        string path = Path.Combine(Paths.TrustedUpdates, AudioRepairReport.FileName);
+        string temporary = path + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, JsonSerializer.Serialize(report));
+            File.Move(temporary, path, overwrite: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            log.Write($"ремонт звука: результат не записан ({error.Message})");
+        }
     }
 
     internal static bool IsAllowed(IReadOnlyCollection<DateTime> history, DateTime now, out string why)
