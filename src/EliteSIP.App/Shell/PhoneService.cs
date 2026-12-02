@@ -1031,12 +1031,16 @@ public sealed class PhoneService : IDisposable
         {
             var session = OpenSession(call.CallId, negotiated, reservation);
             if (SelfTest.IsRunning) { await Task.Run(SelfTest.Abort).ConfigureAwait(true); }
-            await session.StartAsync(lifetime).ConfigureAwait(true);
-            _log($"входящий {call.CallId}: звук запущен, подключаем линию");
+
+            // Поток — всегда, звук — линией: отказ тракта больше не роняет
+            // принятый звонок, а уводит его на удержание до починки (см.
+            // BeginAudioRecovery).
+            await session.StartListeningAsync(claimAudio: false, lifetime).ConfigureAwait(true);
+            _log($"входящий {call.CallId}: поток поднят, подключаем линию");
             await Task.Run(async () =>
             {
                 lifetime.ThrowIfCancellationRequested();
-                await lines.AttachAsync(call.CallId, new MediaSessionLine(session, answer), call.DisplayNumber).ConfigureAwait(false);
+                await lines.AttachAsync(call.CallId, RecoveringLine(call.CallId, session, answer), call.DisplayNumber).ConfigureAwait(false);
                 if (lifetime.IsCancellationRequested)
                 {
                     await lines.DetachAsync(call.CallId).ConfigureAwait(false);
@@ -1055,16 +1059,86 @@ public sealed class PhoneService : IDisposable
             _log($"входящий {call.CallId}: запоздавший запуск медиа отменён");
             await CloseMediaAsync(call.CallId).ConfigureAwait(true);
         }
-        catch (VoiceAudioException failure)
+    }
+
+    /// <summary>Линия, которая при отказе звука не роняет звонок, а чинит его.</summary>
+    private MediaSessionLine RecoveringLine(string callId, MediaSession session, SessionDescription local) =>
+        new(session, local, failure => BeginAudioRecovery(callId, session, failure));
+
+    /// <summary>
+    /// Звук линии не поднялся: клиента — на удержание, тракт — пробовать
+    /// снова, пока звонок жив.
+    /// </summary>
+    ///
+    /// <remarks>
+    /// До декабря 2026 принятый звонок без тракта клали трубкой («нет
+    /// звукового устройства»), а зависший подъём держал его в тишине минутами.
+    /// Класть принятый звонок нельзя — это потерянный клиент; молчать в линию
+    /// тоже. Удержание даёт клиенту музыку АТС, а оператору — время
+    /// переподключить гарнитуру; звук возвращается сам, удержание снимается
+    /// тоже само.
+    /// </remarks>
+    private void BeginAudioRecovery(string callId, MediaSession session, VoiceAudioException failure)
+    {
+        if (!_recovering.TryAdd(callId, 0))
         {
-            // Звонок уже принят, а тракта нет: молчать в линию хуже, чем
-            // положить трубку и сказать словами, что чинить.
-            _log($"тракт не поднялся на входящем: {failure.Message}");
-            await agent.HangUpAsync(call.CallId).ConfigureAwait(true);
-            Trouble("TroubleNoAudio", opensSettings: true);
-            await CloseMediaAsync(call.CallId).ConfigureAwait(true);
+            return;
+        }
+
+        string message = $"звук линии {callId} не поднялся: {failure.Message}; клиент на удержании, восстанавливаем";
+        _log(message);
+        ClientEventLog.Shared.Record(ClientEventLog.Kind.Error, ClientEventLog.Level.Warning, message);
+        ShowStatus(StatusSlot.Audio, "StatusAudioRecovering", "speaker.slash", isWarning: true);
+        OnUi(() => _audioHealth.RequestSoon("звук не поднялся в звонке"));
+        _ = Task.Run(() => RecoverAudioAsync(callId, session));
+    }
+
+    private async Task RecoverAudioAsync(string callId, MediaSession session)
+    {
+        var since = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            if (_lines is not LineController lines)
+            {
+                return;
+            }
+
+            bool held = await lines.HoldAsync(callId, true).ConfigureAwait(false);
+            OnUi(SyncLines);
+            while (IsLiveSession(callId, session))
+            {
+                await Task.Delay(AudioRecoveryRetry).ConfigureAwait(false);
+                if (!IsLiveSession(callId, session) || lines.ActiveCallId != callId)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    session.ResumeAudio();
+                }
+                catch (VoiceAudioException)
+                {
+                    continue;
+                }
+
+                _log($"звук линии {callId} восстановлен через {since.Elapsed.TotalSeconds:0} с");
+                if (held) { await lines.HoldAsync(callId, false).ConfigureAwait(false); }
+                return;
+            }
+
+            _log($"звук линии {callId} не восстановлен до конца звонка ({since.Elapsed.TotalSeconds:0} с)");
+        }
+        finally
+        {
+            _recovering.TryRemove(callId, out _);
+            if (_recovering.IsEmpty) { ClearStatus(StatusSlot.Audio); }
+            OnUi(SyncLines);
         }
     }
+
+    private bool IsLiveSession(string callId, MediaSession session) =>
+        !_disposed && _sessions.TryGetValue(callId, out var current) && ReferenceEquals(current, session);
 
     /// <summary>Отклоняет вызов по кнопке оператора.</summary>
     private async Task DeclineAsync(SipIncomingCall call)
@@ -1646,9 +1720,9 @@ public sealed class PhoneService : IDisposable
             var session = OpenSession(callId, negotiated, reservation);
 
             if (SelfTest.IsRunning) { SelfTest.Abort(); }
-            await session.StartAsync(lifetime).ConfigureAwait(false);
+            await session.StartListeningAsync(claimAudio: false, lifetime).ConfigureAwait(false);
             lifetime.ThrowIfCancellationRequested();
-            await lines.AttachAsync(callId, new MediaSessionLine(session, offer), number).ConfigureAwait(false);
+            await lines.AttachAsync(callId, RecoveringLine(callId, session, offer), number).ConfigureAwait(false);
             lifetime.ThrowIfCancellationRequested();
 
             // Станция может ответить сразу на удержании (a=sendonly): тогда
@@ -1807,7 +1881,7 @@ public sealed class PhoneService : IDisposable
             }
 
             lifetime.ThrowIfCancellationRequested();
-            await lines.AttachAsync(callId, new MediaSessionLine(early, offer), number).ConfigureAwait(false);
+            await lines.AttachAsync(callId, RecoveringLine(callId, early, offer), number).ConfigureAwait(false);
             lifetime.ThrowIfCancellationRequested();
 
             if (negotiated is not null)
@@ -2380,6 +2454,8 @@ public sealed class PhoneService : IDisposable
 
     private readonly DispatcherTimer _monitor;
     private readonly AudioHealthWatch _audioHealth;
+    private readonly ConcurrentDictionary<string, byte> _recovering = new();
+    private static readonly TimeSpan AudioRecoveryRetry = TimeSpan.FromSeconds(3);
     private bool _audioHealthWarning;
     private readonly Dictionary<StatusSlot, (string Key, string Glyph, bool IsWarning, DateTimeOffset? Until)> _statuses = [];
     private bool _wasRegistered;

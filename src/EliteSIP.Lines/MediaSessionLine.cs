@@ -12,8 +12,16 @@ namespace EliteSIP.Lines;
 /// сборка нового. Собрать новое — самый простой способ случайно сменить разом и
 /// порт, и ключ SDES, и набор кодеков; всё это уже объявлено и смене посреди
 /// диалога не подлежит.
+///
+/// <paramref name="onAudioFailure"/> — куда отдать отказ тракта при подъёме
+/// звука линии. Без него отказ уходит вызывающему, как раньше; с ним линия
+/// остаётся в разговоре без звука, а чинит его тот, кто её заводил: отказ
+/// посреди переключения линий не должен обрывать звонок.
 /// </summary>
-public sealed class MediaSessionLine(MediaSession session, SessionDescription local) : ILineMedia
+public sealed class MediaSessionLine(
+    MediaSession session,
+    SessionDescription local,
+    Action<VoiceAudioException>? onAudioFailure = null) : ILineMedia
 {
     private readonly MediaSession _session = session ?? throw new ArgumentNullException(nameof(session));
 
@@ -30,7 +38,23 @@ public sealed class MediaSessionLine(MediaSession session, SessionDescription lo
 
     public void SuspendAudio() => _session.SuspendAudio();
 
-    public void ResumeAudio() => _session.ResumeAudio();
+    public void ResumeAudio()
+    {
+        if (onAudioFailure is null)
+        {
+            _session.ResumeAudio();
+            return;
+        }
+
+        try
+        {
+            _session.ResumeAudio();
+        }
+        catch (VoiceAudioException failure)
+        {
+            onAudioFailure(failure);
+        }
+    }
 
     public void SetMicrophoneMuted(bool muted) => _session.IsMicrophoneMuted = muted;
 

@@ -65,4 +65,43 @@ public sealed class MediaSessionLineTests
         Assert.Equal("10.0.0.2", session.Negotiated?.RemoteAddress);
         Assert.Equal((ushort)30000, session.Negotiated?.RemotePort);
     }
+
+    [Fact]
+    public void Отказ_тракта_при_подъёме_звука_уходит_чинящему_а_не_роняет_линию()
+    {
+        RtpPortReservation reservation = RtpPortReservation.Reserve(PortRangeLower, PortRangeUpper);
+        SessionDescription local = SdpNegotiator.MakeOffer("10.0.0.5", reservation.RtpPort);
+        NegotiatedMedia negotiated = new(
+            AudioCodec.Pcmu, 0, "10.0.0.1", 20000, TelephoneEvent.DefaultPayloadType,
+            MediaDirection.SendRecv, 20, MediaSecurity.None);
+        var engine = new FailingEngine();
+        using var bus = new VoiceAudioBus(engine, _ => engine);
+        using MediaSession session = new(negotiated, reservation, bus);
+        VoiceAudioException? reported = null;
+
+        var quiet = new MediaSessionLine(session, local, failure => reported = failure);
+        quiet.ResumeAudio();
+        Assert.Equal("гарнитура зависла", reported?.Message);
+        Assert.False(quiet.OwnsAudio);
+
+        var loud = new MediaSessionLine(session, local);
+        Assert.Throws<VoiceAudioException>(loud.ResumeAudio);
+
+        engine.Fails = false;
+        quiet.ResumeAudio();
+        Assert.True(quiet.OwnsAudio);
+    }
+
+    private sealed class FailingEngine : IVoiceAudioEngine
+    {
+        public bool Fails { get; set; } = true;
+        public AudioLatencySnapshot Latency => default;
+        public VoiceAudioHandlers Handlers { get; set; } = VoiceAudioHandlers.None;
+        public void Reconfigure(VoiceAudioConfiguration configuration) { }
+        public void Apply(VoiceAudioConfiguration configuration) { }
+        public void Start() { if (Fails) { throw new VoiceAudioException("гарнитура зависла"); } }
+        public void Stop() { }
+        public void Restart(string reason) { }
+        public void Dispose() { }
+    }
 }

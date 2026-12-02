@@ -1,0 +1,77 @@
+namespace EliteSIP.Audio.Tests;
+
+/// <summary>
+/// Зависший подъём тракта: шесть минут на EEJ9SOD 1 декабря 2026, все звонки
+/// за ним — без звука.
+/// </summary>
+public sealed class VoiceAudioBusDeadlineTests
+{
+    private static readonly TimeSpan Deadline = TimeSpan.FromMilliseconds(200);
+
+    [Fact]
+    public async Task Зависший_подъём_отказывает_в_срок_а_следующие_сразу_и_не_ждут_его()
+    {
+        using var release = new ManualResetEventSlim();
+        var hung = new FakeVoiceAudioEngine { BeforeStart = () => release.Wait() };
+        var replacement = new FakeVoiceAudioEngine();
+        using var bus = new VoiceAudioBus(hung, _ => replacement, startDeadline: Deadline);
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Throws<VoiceAudioException>(() => bus.Claim(AudioOwnerToken.New(), new VoiceAudioConfiguration(), new VoiceAudioHandlers()));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2));
+        Assert.True(bus.IsDeviceHung);
+        Assert.False(bus.IsBusy);
+        Assert.Same(VoiceAudioHandlers.None, hung.Handlers);
+
+        clock.Restart();
+        Assert.Throws<VoiceAudioException>(() => bus.Claim(AudioOwnerToken.New(), new VoiceAudioConfiguration(), new VoiceAudioHandlers()));
+        Assert.True(clock.Elapsed < Deadline);
+        Assert.Equal(0, replacement.StartCount);
+
+        release.Set();
+        Assert.True(await WaitUntilAsync(() => hung.DisposeCount == 1 && !bus.IsDeviceHung));
+
+        var token = AudioOwnerToken.New();
+        bus.Claim(token, new VoiceAudioConfiguration(), new VoiceAudioHandlers());
+        Assert.True(bus.IsOwner(token));
+        Assert.Equal(1, replacement.StartCount);
+    }
+
+    [Fact]
+    public void Обычный_подъём_укладывается_в_срок_и_берёт_тракт()
+    {
+        var engine = new FakeVoiceAudioEngine();
+        using var bus = new VoiceAudioBus(engine, _ => new FakeVoiceAudioEngine(), startDeadline: Deadline);
+        var token = AudioOwnerToken.New();
+
+        bus.Claim(token, new VoiceAudioConfiguration(), new VoiceAudioHandlers());
+
+        Assert.True(bus.IsOwner(token));
+        Assert.False(bus.IsDeviceHung);
+        Assert.Equal(1, engine.StartCount);
+    }
+
+    [Fact]
+    public void Отказ_драйвера_в_срок_доходит_как_есть()
+    {
+        var engine = new FakeVoiceAudioEngine { StartFailure = new VoiceAudioException("нет устройства воспроизведения") };
+        using var bus = new VoiceAudioBus(engine, _ => new FakeVoiceAudioEngine(), startDeadline: Deadline);
+
+        var failure = Assert.Throws<VoiceAudioException>(() => bus.Claim(AudioOwnerToken.New(), new VoiceAudioConfiguration(), new VoiceAudioHandlers()));
+
+        Assert.Equal("нет устройства воспроизведения", failure.Message);
+        Assert.False(bus.IsDeviceHung);
+    }
+
+    private static async Task<bool> WaitUntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (condition()) { return true; }
+            await Task.Delay(20);
+        }
+
+        return condition();
+    }
+}

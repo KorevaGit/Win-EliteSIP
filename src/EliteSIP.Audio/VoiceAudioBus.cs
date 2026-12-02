@@ -48,10 +48,26 @@ public sealed class VoiceAudioBus : IDisposable
     /// </summary>
     public static readonly TimeSpan DefaultRetirementDelay = TimeSpan.FromSeconds(1);
 
+    /// <summary>
+    /// Сколько ждать подъёма тракта, прежде чем признать устройство зависшим.
+    /// </summary>
+    ///
+    /// <remarks>
+    /// Обычный подъём — до 0,8 с, на Bluetooth до секунды. 1 декабря 2026 на
+    /// EEJ9SOD открытие гарнитуры не вернулось почти шесть минут, и всё это
+    /// время каждый следующий звонок ждал его же замка: десять звонков подряд
+    /// без звука. Зависший запуск остаётся на своём потоке, тракт заменяется
+    /// свежим, а пока зависший не вернулся, новые подъёмы отказывают сразу —
+    /// открывать то же устройство значило бы завесить ещё один поток.
+    /// </remarks>
+    public static readonly TimeSpan DefaultStartDeadline = TimeSpan.FromSeconds(3);
+
     private readonly object _gate = new();
     private readonly Func<VoiceAudioConfiguration, IVoiceAudioEngine> _factory;
     private readonly DelayedWorkScheduler _schedule;
     private readonly TimeSpan _retirementDelay;
+    private readonly TimeSpan _startDeadline;
+    private Task? _abandonedStart;
     private readonly AudioOwnership _ownership = new();
 
     private IVoiceAudioEngine _current;
@@ -69,7 +85,8 @@ public sealed class VoiceAudioBus : IDisposable
         IVoiceAudioEngine engine,
         Func<VoiceAudioConfiguration, IVoiceAudioEngine> factory,
         DelayedWorkScheduler? scheduler = null,
-        TimeSpan? retirementDelay = null)
+        TimeSpan? retirementDelay = null,
+        TimeSpan? startDeadline = null)
     {
         ArgumentNullException.ThrowIfNull(engine);
         ArgumentNullException.ThrowIfNull(factory);
@@ -78,6 +95,7 @@ public sealed class VoiceAudioBus : IDisposable
         _factory = factory;
         _schedule = scheduler ?? ScheduleOnTimer;
         _retirementDelay = retirementDelay ?? DefaultRetirementDelay;
+        _startDeadline = startDeadline ?? DefaultStartDeadline;
     }
 
     /// <summary>Держит ли тракт хоть кто-нибудь.</summary>
@@ -129,6 +147,13 @@ public sealed class VoiceAudioBus : IDisposable
             CancelRetirement();
             _lastConfiguration = configuration;
 
+            // До остановки прежнего, а не в запуске: зависший движок держит
+            // свой замок, и даже его остановка ждала бы Windows.
+            if (IsDeviceHung)
+            {
+                throw new VoiceAudioException("гарнитура не отвечает в Windows: прежнее открытие ещё не вернулось");
+            }
+
             IVoiceAudioEngine engine = _current;
 
             // Владение снимается до перестройки, а не после успешного запуска:
@@ -144,7 +169,7 @@ public sealed class VoiceAudioBus : IDisposable
                 engine.Reconfigure(configuration);
                 engine.Handlers = handlers;
                 cancellationToken.ThrowIfCancellationRequested();
-                engine.Start();
+                StartWithDeadline(engine, configuration);
                 if (cancellationToken.IsCancellationRequested)
                 {
                     engine.Handlers = VoiceAudioHandlers.None;
@@ -324,6 +349,86 @@ public sealed class VoiceAudioBus : IDisposable
     ///
     /// Звонок, начатый раньше срока, освобождение отменяет.
     /// </summary>
+    /// <summary>Устройство зависло: прежний подъём ещё не вернулся из Windows.</summary>
+    public bool IsDeviceHung => Volatile.Read(ref _abandonedStart) is { IsCompleted: false };
+
+    private void StartWithDeadline(IVoiceAudioEngine engine, VoiceAudioConfiguration configuration)
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                engine.Start();
+                started.TrySetResult();
+            }
+#pragma warning disable CA1031 // исключение уходит ждущему целиком, как при обычном вызове
+            catch (Exception error)
+            {
+                started.TrySetException(error);
+            }
+#pragma warning restore CA1031
+        })
+        {
+            IsBackground = true,
+            Name = "elitesip-audio-start",
+        };
+        thread.Start();
+
+        if (((IAsyncResult)started.Task).AsyncWaitHandle.WaitOne(_startDeadline))
+        {
+            started.Task.GetAwaiter().GetResult();
+            return;
+        }
+
+        // Зависший движок больше не наш: из общего состояния он вынут, и
+        // когда Windows всё-таки вернёт вызов, его разберут там же.
+        engine.Handlers = VoiceAudioHandlers.None;
+        Volatile.Write(ref _abandonedStart, started.Task.ContinueWith(
+            _ => RetireAbandoned(engine, configuration),
+            CancellationToken.None,
+            TaskContinuationOptions.None,
+            TaskScheduler.Default));
+        ReplaceAbandoned(engine, configuration);
+
+        throw new VoiceAudioException(
+            $"гарнитура не ответила за {_startDeadline.TotalSeconds:0} с — устройство зависло в Windows");
+    }
+
+    /// <summary>Под замком: зависший заменяется свежим, если тот собирается.</summary>
+    private void ReplaceAbandoned(IVoiceAudioEngine abandoned, VoiceAudioConfiguration configuration)
+    {
+        if (!ReferenceEquals(_current, abandoned)) { return; }
+        try
+        {
+            _current = _factory(configuration);
+        }
+#pragma warning disable CA1031 // не собрался — заменим, когда зависший вернётся
+        catch
+        {
+        }
+#pragma warning restore CA1031
+    }
+
+    private void RetireAbandoned(IVoiceAudioEngine abandoned, VoiceAudioConfiguration configuration)
+    {
+        try
+        {
+            abandoned.Stop();
+            abandoned.Dispose();
+        }
+#pragma warning disable CA1031 // разбор брошенного движка не должен ронять процесс
+        catch
+        {
+        }
+#pragma warning restore CA1031
+
+        lock (_gate)
+        {
+            if (!_disposed) { ReplaceAbandoned(abandoned, configuration); }
+        }
+    }
+
     private void ScheduleRetirement()
     {
         CancelRetirement();
