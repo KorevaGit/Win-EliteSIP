@@ -36,7 +36,13 @@ public sealed class KeepAliveTests
 
         // Регистрация за это время не обновлялась: 3600 секунд ещё не прошли.
         // Значит пакеты — не побочный эффект перерегистрации.
-        Assert.True(server.ReceivedRequests.Count(request => request.Method == SipMethod.Register) <= 3);
+        // Считаются транзакции, а не датаграммы: под нагрузкой ответ может
+        // опоздать на T1, и клиент законно повторит тот же REGISTER.
+        Assert.True(server.ReceivedRequests
+            .Where(request => request.Method == SipMethod.Register)
+            .Select(request => request.CSeq?.Number)
+            .Distinct()
+            .Count() <= 3);
     }
 
     [Fact]

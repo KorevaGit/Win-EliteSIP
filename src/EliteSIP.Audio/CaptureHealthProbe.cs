@@ -1,0 +1,185 @@
+using System.Runtime.InteropServices;
+using NAudio.CoreAudioApi;
+using NAudio.Wave;
+
+namespace EliteSIP.Audio;
+
+/// <summary>Что показала проверка микрофона вне звонка.</summary>
+public enum CaptureHealth
+{
+    /// <summary>Кадры идут, в них есть сигнал.</summary>
+    Healthy,
+
+    /// <summary>Кадры идут, но в них цифровой ноль: скорее всего, кнопка на гарнитуре.</summary>
+    DigitalSilence,
+
+    /// <summary>Поток открылся, но не отдал ни одного кадра: устройство зависло.</summary>
+    NoFrames,
+
+    /// <summary>Открытие не вернулось из Windows за отведённое время.</summary>
+    Hung,
+
+    /// <summary>Микрофона в системе нет.</summary>
+    NoDevice,
+
+    /// <summary>Windows отказала в открытии.</summary>
+    Failed,
+}
+
+public sealed record CaptureProbeResult(CaptureHealth Health, string? DeviceName, string Detail)
+{
+    /// <summary>Гарнитура не отвечает: нужен ремонт, а не подсказка оператору.</summary>
+    public bool NeedsRepair => Health is CaptureHealth.NoFrames or CaptureHealth.Hung;
+}
+
+/// <summary>
+/// Короткая проверка микрофона вне звонка: открыть так же, как откроет
+/// звонок, послушать доли секунды и закрыть.
+/// </summary>
+///
+/// <remarks>
+/// Нужна, чтобы зависшую гарнитуру находить до клиента, а не на нём: после
+/// сна на RDHM90J первый же звонок шёл без единого кадра с микрофона, а
+/// 1 декабря на EEJ9SOD открытие звука висело почти шесть минут. Поэтому
+/// проверка идёт на своём потоке и ждётся с пределом: зависший вызов Windows
+/// остаётся висеть там, а не у вызывающего, и новая проверка, пока он не
+/// вернулся, не начинается — сразу отвечает «зависло».
+/// </remarks>
+public static class CaptureHealthProbe
+{
+    public static readonly TimeSpan ListenWindow = TimeSpan.FromMilliseconds(800);
+    public static readonly TimeSpan Deadline = TimeSpan.FromSeconds(4);
+
+    private const long BufferDuration = 1_000_000;
+    private static int _inFlight;
+
+    public static Task<CaptureProbeResult> RunAsync(string? inputDeviceId, WindowsCaptureProcessing processing)
+    {
+        if (Interlocked.CompareExchange(ref _inFlight, 1, 0) != 0)
+        {
+            return Task.FromResult(new CaptureProbeResult(CaptureHealth.Hung, null, "прежняя проверка ещё не вернулась из Windows"));
+        }
+
+        var completion = new TaskCompletionSource<CaptureProbeResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try { completion.TrySetResult(Probe(inputDeviceId, processing)); }
+            catch (Exception error) when (AudioDeviceCatalog.IsAudioFailure(error) || error is InvalidOperationException or ArgumentException)
+            {
+                completion.TrySetResult(new CaptureProbeResult(CaptureHealth.Failed, null, error.Message));
+            }
+            finally { Volatile.Write(ref _inFlight, 0); }
+        })
+        {
+            IsBackground = true,
+            Name = "elitesip-audio-probe",
+        };
+        thread.SetApartmentState(ApartmentState.MTA);
+        thread.Start();
+        return WithDeadlineAsync(completion.Task);
+    }
+
+    internal static CaptureHealth Classify(long frames, bool signal) =>
+        frames == 0 ? CaptureHealth.NoFrames : signal ? CaptureHealth.Healthy : CaptureHealth.DigitalSilence;
+
+    private static async Task<CaptureProbeResult> WithDeadlineAsync(Task<CaptureProbeResult> probe)
+    {
+        if (await Task.WhenAny(probe, Task.Delay(Deadline)).ConfigureAwait(false) == probe)
+        {
+            return await probe.ConfigureAwait(false);
+        }
+
+        return new CaptureProbeResult(CaptureHealth.Hung, null, $"открытие микрофона не вернулось за {Deadline.TotalSeconds:0} с");
+    }
+
+    private static CaptureProbeResult Probe(string? inputDeviceId, WindowsCaptureProcessing processing)
+    {
+        using MMDevice? input = OpenInput(inputDeviceId);
+        if (input is null)
+        {
+            return new CaptureProbeResult(CaptureHealth.NoDevice, null, "микрофона нет");
+        }
+
+        string name = input.FriendlyName;
+        using AudioClient client = input.CreateAudioClient();
+        string mode = ApplyMode(client, input, processing);
+        WaveFormat format = client.MixFormat;
+        client.Initialize(AudioClientShareMode.Shared, AudioClientStreamFlags.None, BufferDuration, 0, format, Guid.Empty);
+        AudioCaptureClient capture = client.AudioCaptureClient;
+
+        long frames = 0;
+        bool signal = false;
+        byte[] scratch = [];
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        client.Start();
+        try
+        {
+            while (clock.Elapsed < ListenWindow)
+            {
+                Thread.Sleep(20);
+                while (capture.GetNextPacketSize() > 0)
+                {
+                    nint buffer = capture.GetBuffer(out int count, out AudioClientBufferFlags flags);
+                    frames += count;
+                    if (!signal && count > 0 && (flags & AudioClientBufferFlags.Silent) == 0)
+                    {
+                        int bytes = count * format.BlockAlign;
+                        if (scratch.Length < bytes) { scratch = new byte[bytes]; }
+                        Marshal.Copy(buffer, scratch, 0, bytes);
+                        signal = scratch.AsSpan(0, bytes).ContainsAnyExcept((byte)0);
+                    }
+
+                    capture.ReleaseBuffer(count);
+                }
+            }
+        }
+        finally
+        {
+            client.Stop();
+        }
+
+        CaptureHealth health = Classify(frames, signal);
+        return new CaptureProbeResult(health, name, $"{frames} кадров за {clock.Elapsed.TotalMilliseconds:0} мс, {mode}");
+    }
+
+    private static MMDevice? OpenInput(string? id)
+    {
+        if (!string.IsNullOrEmpty(id) && AudioDeviceCatalog.Open(id) is MMDevice saved)
+        {
+            return saved;
+        }
+
+        return AudioDeviceCatalog.Default(AudioDeviceDirection.Capture) is AudioDevice fallback
+            ? AudioDeviceCatalog.Open(fallback.Id)
+            : null;
+    }
+
+    /// <summary>Режим — тот же, что выберет звонок: иначе проверка смотрела бы не на тот путь в драйвере.</summary>
+    private static string ApplyMode(AudioClient client, MMDevice input, WindowsCaptureProcessing processing)
+    {
+        AudioTransport transport = AudioDeviceCatalog.TransportOf(input);
+        using MMDevice? output = AudioDeviceCatalog.Default(AudioDeviceDirection.Render) is AudioDevice render
+            ? AudioDeviceCatalog.Open(render.Id)
+            : null;
+        bool headset = output is not null && AudioDeviceCatalog.IsHeadsetPair(
+            transport, input.FriendlyName, AudioDeviceCatalog.TransportOf(output), output.FriendlyName);
+        bool echoFree = output is null || AudioDeviceCatalog.IsEchoFree(output);
+        bool raw = WindowsCaptureProcessingPolicy.WantsRaw(processing, transport, headset, echoFree)
+            && AudioDeviceCatalog.SupportsRaw(input);
+
+        if (raw)
+        {
+            try
+            {
+                client.SetClientProperties(AudioStreamCategory.Communications, AudioClientStreamOptions.Raw);
+                return "RAW";
+            }
+            catch (COMException)
+            {
+            }
+        }
+
+        client.SetClientProperties(AudioStreamCategory.Communications, AudioClientStreamOptions.None);
+        return "с обработкой Windows";
+    }
+}

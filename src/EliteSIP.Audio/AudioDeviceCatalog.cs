@@ -561,7 +561,7 @@ public static class AudioDeviceCatalog
     /// включая <c>AudioDeviceDisconnectedException</c> на исчезнувшем
     /// устройстве, наследуются прямо от него.
     /// </summary>
-    private static bool IsAudioFailure(Exception e) =>
+    internal static bool IsAudioFailure(Exception e) =>
         e is System.Runtime.InteropServices.COMException
             or System.Runtime.InteropServices.InvalidComObjectException
             or PlatformNotSupportedException;

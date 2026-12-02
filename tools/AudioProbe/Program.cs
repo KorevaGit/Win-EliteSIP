@@ -31,6 +31,7 @@ internal static class Program
             return args[0] switch
             {
                 "devices" => DeviceList.Run(),
+                "health" => Health(),
                 "capture" => CaptureProbe.Run(Positional(args, 10), Text(args, "--in-name")),
                 "loop" => LoopProbe.Run(
                     Option(args, "--in"),
@@ -81,6 +82,13 @@ internal static class Program
             Console.Error.WriteLine(e.Message);
             return 1;
         }
+    }
+
+    private static int Health()
+    {
+        var result = EliteSIP.Audio.CaptureHealthProbe.RunAsync(null, EliteSIP.Audio.WindowsCaptureProcessing.Auto).GetAwaiter().GetResult();
+        Console.WriteLine($"{result.Health}; {result.DeviceName}; {result.Detail}");
+        return result.NeedsRepair ? 2 : 0;
     }
 
     /// <summary>

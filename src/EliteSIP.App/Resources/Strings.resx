@@ -1326,6 +1326,9 @@
   <data name="StatusMicSilent" xml:space="preserve">
     <value>Microphone is silent</value>
   </data>
+  <data name="StatusMicStalled" xml:space="preserve">
+    <value>Headset sends no audio — reconnect it</value>
+  </data>
   <data name="StatusNoInbound" xml:space="preserve">
     <value>No audio from caller</value>
   </data>

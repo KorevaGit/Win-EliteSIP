@@ -43,7 +43,12 @@ public sealed class RecoveryAuditTests
                 while (!lifetime.IsCancellationRequested)
                 {
                     var received = await server.ReceiveFromAsync(buffer, SocketFlags.None, new IPEndPoint(IPAddress.Any, 0), lifetime.Token);
-                    var request = SipParser.Parse(buffer.AsMemory(0, received.ReceivedBytes)).AsRequest;
+                    // Порт эфемерный, и на loopback в него долетают чужие пакеты:
+                    // RTCP BYE медиапроверок из соседнего процесса, удержание NAT.
+                    // АТС такие пропускает, и подставной сервер обязан тоже.
+                    SipRequest? request;
+                    try { request = SipParser.Parse(buffer.AsMemory(0, received.ReceivedBytes)).AsRequest; }
+                    catch (SipParseException) { continue; }
                     if (request is null || request.Method != SipMethod.Register) { continue; }
                     var response = ScriptedSipServer.RegistrationAccepted(request).Encoded();
                     await server.SendToAsync(response, SocketFlags.None, received.RemoteEndPoint, lifetime.Token);

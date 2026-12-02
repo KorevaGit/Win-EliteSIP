@@ -121,6 +121,19 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
     private const float SilentPeak = 1e-5f;
 
     /// <summary>
+    /// Сколько захват может не отдавать кадров, прежде чем вывод начнёт слать
+    /// тишину в линию вместо него.
+    /// </summary>
+    ///
+    /// <remarks>
+    /// Зависшая гарнитура не отдаёт ничего (RDHM90J, декабрь 2026), и до этого
+    /// в линию не уходило ни одного пакета: АТС и собеседник видели оборванный
+    /// звонок, а не тишину. Двести миллисекунд — с запасом выше заминок
+    /// планировщика (до 45 мс) и ниже того, что слышно как обрыв.
+    /// </remarks>
+    private const long CaptureStallFillMilliseconds = 200;
+
+    /// <summary>
     /// Запасные микрофоны, которые молчали, когда тракт сам на них уходил. Общие
     /// на все тракты: следующая подмена не берёт их снова.
     /// </summary>
@@ -276,6 +289,8 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
     /// здесь стоит одного неточного числа в строке диагностики.
     /// </summary>
     private float _capturePeak;
+    private long _lastEncodedMilliseconds;
+    private readonly object _emitGate = new();
     private float _sentPeak;
     private float _playedPeak;
 
@@ -1046,6 +1061,7 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
 
         _lastClockSample = 0;
         _capturePeak = _sentPeak = _playedPeak = 0;
+        Volatile.Write(ref _lastEncodedMilliseconds, 0);
         _captureChannelPeaks = new float[_captureFormat.Channels];
         _captureOverloads = 0;
         _uptime.Restart();
@@ -1401,7 +1417,7 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
     /// звуковой карты и закрытый в Windows доступ к микрофону. Зовётся один
     /// раз на подъём тракта, с потока подачи.
     /// </summary>
-    private void CheckSilentInput()
+    private void CheckSilentInput(bool stalled)
     {
         if (_capturePeak >= SilentPeak || _inputDeviceId is not string current)
         {
@@ -1440,6 +1456,14 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
             : _configuration.InputDeviceId is not null
                 ? "проверьте, тот ли вход выбран в настройках"
                 : "проверьте кнопку на гарнитуре, доступ к микрофону в параметрах Windows и микрофон по умолчанию";
+
+        if (stalled)
+        {
+            Diagnostic(
+                $"микрофон «{_inputDeviceName}» не отдаёт звук: за {SilenceWindow.TotalSeconds:0.#} с ни одного кадра — устройство не отвечает в Windows");
+            Report(new VoiceAudioEvent.InputStalled(_inputDeviceName ?? string.Empty));
+            return;
+        }
 
         Diagnostic(
             $"микрофон «{_inputDeviceName}» молчит: за {SilenceWindow.TotalSeconds:0.#} с ни одного отсчёта — {hint}");
@@ -1626,7 +1650,8 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
 
             byte[] payload = encoder.Encode(frame);
             balance.NoteEncodedFrame();
-            Handlers.EncodedFrame?.Invoke(payload);
+            lock (_emitGate) { Handlers.EncodedFrame?.Invoke(payload); }
+            Volatile.Write(ref _lastEncodedMilliseconds, _uptime.ElapsedMilliseconds);
         }
 
         _sentPeak = Math.Max(peak, meter);
@@ -1692,8 +1717,11 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
         float[] scratch = new float[bufferFrames];
         float[] reversePending = toProcessing is null ? [] : new float[format.SampleRate];
         int reverseCount = 0;
-        var silentClock = _captureClient is null ? new ReceiveOnlyClock(format.SampleRate, _configuration.PacketTimeMilliseconds) : null;
-        var silence = silentClock is null ? null : _configuration.Codec.SilencePayload(_configuration.PacketTimeMilliseconds);
+        bool receiveOnly = _captureClient is null;
+        var silentClock = new ReceiveOnlyClock(format.SampleRate, _configuration.PacketTimeMilliseconds);
+        var silence = _configuration.Codec.SilencePayload(_configuration.PacketTimeMilliseconds);
+        bool filling = false;
+        bool stallLogged = false;
 
         // Сглаживание краёв звука: вход — 5 мс, спад — около 4 мс.
         int fadeLength = Math.Max(1, format.SampleRate / 200);
@@ -1781,11 +1809,37 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
                 }
 
                 WriteFrames(render, scratch, free, channels, layout);
-                if (silentClock is not null)
+                bool stalled = !receiveOnly
+                    && _uptime.ElapsedMilliseconds - Volatile.Read(ref _lastEncodedMilliseconds) > CaptureStallFillMilliseconds;
+                if (stalled != filling)
+                {
+                    filling = stalled;
+                    silentClock.Reset();
+                }
+
+                if (stalled && !stallLogged && _uptime.Elapsed >= DeviceActivityWatch.WarmupWindow)
+                {
+                    stallLogged = true;
+                    Diagnostic("микрофон не отдаёт кадры — в линию идёт тишина");
+                }
+                else if (!stalled && stallLogged)
+                {
+                    stallLogged = false;
+                    Diagnostic("микрофон снова отдаёт кадры");
+                }
+
+                if (receiveOnly || stalled)
                 {
                     var count = silentClock.Advance(free);
-                    for (var packet = 0; packet < count; packet++) { Handlers.EncodedFrame?.Invoke(silence!); }
-                    continue;
+                    if (count > 0)
+                    {
+                        lock (_emitGate)
+                        {
+                            for (var packet = 0; packet < count; packet++) { Handlers.EncodedFrame?.Invoke(silence); }
+                        }
+                    }
+
+                    if (receiveOnly) { continue; }
                 }
 
                 // Headphone routes have AEC disabled. Reverse resampling,
@@ -2066,9 +2120,10 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
                 // Разбор — не на этом потоке: он перебирает устройства и
                 // открывает их, а это десятки и сотни миллисекунд, за которые
                 // кольцо успевает опустеть, — щелчок на третьей секунде.
-                if (_capturePeak < SilentPeak)
+                bool stalled = _captureActivity is { DeliveredSamples: 0 };
+                if (stalled || _capturePeak < SilentPeak)
                 {
-                    ThreadPool.QueueUserWorkItem(_ => CheckSilentInput());
+                    ThreadPool.QueueUserWorkItem(_ => CheckSilentInput(stalled));
                 }
                 else if (_inputDeviceId is string speaking)
                 {

@@ -1304,6 +1304,9 @@
   <data name="StatusMicSilent" xml:space="preserve">
     <value>Микрофон молчит</value>
   </data>
+  <data name="StatusMicStalled" xml:space="preserve">
+    <value>Гарнитура не передаёт звук — переподключите её</value>
+  </data>
   <data name="StatusNoInbound" xml:space="preserve">
     <value>Нет звука собеседника</value>
   </data>

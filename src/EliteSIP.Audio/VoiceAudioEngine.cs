@@ -43,6 +43,13 @@ public abstract record VoiceAudioEvent
     /// Чинит человек — значит, сказать ему надо на панели, а не в журнале.
     /// </summary>
     public sealed record InputSilent(string DeviceName) : VoiceAudioEvent;
+
+    /// <summary>
+    /// Микрофон открылся, но не отдал ни одного кадра: устройство зависло в
+    /// Windows. Это не кнопка на гарнитуре — та даёт нули, а не пустоту, — и
+    /// лечится переподключением устройства, а не подсказкой оператору.
+    /// </summary>
+    public sealed record InputStalled(string DeviceName) : VoiceAudioEvent;
 }
 
 /// <summary>Кадр для воспроизведения вместе с признаком, настоящий он или спрятанный.</summary>

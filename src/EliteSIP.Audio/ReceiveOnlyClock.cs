@@ -12,4 +12,6 @@ internal sealed class ReceiveOnlyClock(int sampleRate, int packetMilliseconds)
         _pending %= packet;
         return count;
     }
+
+    internal void Reset() => _pending = 0;
 }

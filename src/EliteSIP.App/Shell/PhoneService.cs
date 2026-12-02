@@ -186,6 +186,32 @@ public sealed class PhoneService : IDisposable
         };
         _monitor.Tick += (_, _) => MonitorTick();
         _monitor.Start();
+
+        _audioHealth = new AudioHealthWatch(
+            () => IsCallActive || SelfTest.IsRunning,
+            () => (_settings.Audio.InputDeviceId, _settings.Audio.WindowsProcessing),
+            OnAudioHealth,
+            _log,
+            action => _dispatcher.BeginInvoke(action));
+    }
+
+    /// <summary>Проверить микрофон вскоре — например, после сна машины.</summary>
+    public void CheckAudioSoon(string reason) => OnUi(() => _audioHealth.RequestSoon(reason));
+
+    private void OnAudioHealth(CaptureProbeResult result)
+    {
+        if (result.NeedsRepair)
+        {
+            _audioHealthWarning = true;
+            ShowStatus(StatusSlot.Microphone, "StatusMicStalled", "mic.slash.fill", isWarning: true);
+            ClientEventLog.Shared.Record(ClientEventLog.Kind.Error, ClientEventLog.Level.Warning,
+                $"гарнитура не отвечает вне звонка: {AudioHealthWatch.Describe(result.Health)}; «{result.DeviceName ?? "—"}»; {result.Detail}");
+        }
+        else if (_audioHealthWarning)
+        {
+            _audioHealthWarning = false;
+            ClearStatus(StatusSlot.Microphone);
+        }
     }
 
     /// <summary>
@@ -2353,6 +2379,8 @@ public sealed class PhoneService : IDisposable
     }
 
     private readonly DispatcherTimer _monitor;
+    private readonly AudioHealthWatch _audioHealth;
+    private bool _audioHealthWarning;
     private readonly Dictionary<StatusSlot, (string Key, string Glyph, bool IsWarning, DateTimeOffset? Until)> _statuses = [];
     private bool _wasRegistered;
     private DateTimeOffset? _registeringSince;
@@ -2459,12 +2487,23 @@ public sealed class PhoneService : IDisposable
             case VoiceAudioEvent.InputSilent:
                 ShowStatus(StatusSlot.Microphone, "StatusMicSilent", "mic.slash.fill", isWarning: true);
                 break;
+
+            case VoiceAudioEvent.InputStalled:
+                ShowStatus(StatusSlot.Microphone, "StatusMicStalled", "mic.slash.fill", isWarning: true);
+                OnUi(() =>
+                {
+                    _audioHealthWarning = true;
+                    _audioHealth.RequestSoon("микрофон не отдавал звук в звонке");
+                });
+                break;
         }
     }
 
     /// <summary>Такт статусов: регистрация, поток собеседника, качество связи.</summary>
     private void MonitorTick()
     {
+        _ = _audioHealth.TickAsync();
+
         if (_registeringSince is { } since
             && _wasRegistered
             && DateTimeOffset.Now - since >= RegistrationPatience)
@@ -2594,6 +2633,7 @@ public sealed class PhoneService : IDisposable
         // мгновения нельзя — иначе выход выглядит зависанием.
         _settings.Audio.PropertyChanged -= OnAudioSettingsChanged;
         _monitor.Stop();
+        _audioHealth.Dispose();
         _lines = null;
         _running?.Cancel();
         _agent?.Dispose();

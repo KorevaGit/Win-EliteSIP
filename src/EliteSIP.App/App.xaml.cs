@@ -620,7 +620,11 @@ public partial class App : Application, IDisposable
         _runtimeDiagnostics = new RuntimeDiagnostics(_settings, Log);
         _networkWatch = new NetworkWatch(
             () => Dispatcher.BeginInvoke(() => Reconnect("сеть сменилась")),
-            () => Dispatcher.BeginInvoke(() => Reconnect("машина проснулась")),
+            () => Dispatcher.BeginInvoke(() =>
+            {
+                Reconnect("машина проснулась");
+                _phone?.CheckAudioSoon("машина проснулась");
+            }),
             () => _phone?.HasLocalRouteChanged() == true,
             Log);
 
