@@ -350,11 +350,9 @@ public sealed class LineController(ILineSignaling signaling, Action<string>? onD
             }
 
             line = found;
-            line.IsHeldByOperator = held;
-            ApplyAudioStateLocked();
         }
 
-        return await SetHoldAsync(line, held).ConfigureAwait(false);
+        return await SetHoldAsync(line, held, updateLocalState: true).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -632,10 +630,12 @@ public sealed class LineController(ILineSignaling signaling, Action<string>? onD
     /// Дешёвый случай — сменилось только направление; ради него трогать звуковую
     /// карту нельзя, пересборка тракта слышна как провал.
     /// </summary>
-    private async Task<bool> SetHoldAsync(CallLine line, bool held)
+    private async Task<bool> SetHoldAsync(CallLine line, bool held, bool updateLocalState = false)
     {
+        bool previousHold;
         lock (_gate)
         {
+            if (updateLocalState && !ReferenceEquals(Find(line.CallId), line)) { return false; }
             if (line.IsRenegotiating)
             {
                 Diagnose($"по линии {line.CallId} уже идёт пересогласование");
@@ -643,8 +643,15 @@ public sealed class LineController(ILineSignaling signaling, Action<string>? onD
             }
 
             line.IsRenegotiating = true;
+            previousHold = updateLocalState ? line.IsHeldByOperator : !held;
+            if (updateLocalState)
+            {
+                line.IsHeldByOperator = held;
+                ApplyAudioStateLocked();
+            }
         }
 
+        bool succeeded = false;
         try
         {
             // sendonly, а не inactive: собеседник обязан слышать музыку ожидания
@@ -657,6 +664,7 @@ public sealed class LineController(ILineSignaling signaling, Action<string>? onD
 
             MediaRenegotiation applied = line.Media.ApplyAnswer(answer);
             Diagnose($"линия {line.CallId}: {(held ? "удержание" : "возврат")}, {applied}");
+            succeeded = true;
             return true;
         }
         catch (SipRenegotiationException failure)
@@ -664,12 +672,6 @@ public sealed class LineController(ILineSignaling signaling, Action<string>? onD
             // Разговор остаётся на прежних параметрах, и в журнале написано
             // именно это. Состояние линии откатывается: показывать удержание,
             // которого нет, значит соврать оператору о том, слышит ли его клиент.
-            lock (_gate)
-            {
-                line.IsHeldByOperator = !held;
-                ApplyAudioStateLocked();
-            }
-
             Diagnose($"линия {line.CallId}: удержание не сработало ({failure.Message})");
             return false;
         }
@@ -688,6 +690,11 @@ public sealed class LineController(ILineSignaling signaling, Action<string>? onD
             lock (_gate)
             {
                 line.IsRenegotiating = false;
+                if (!succeeded && ReferenceEquals(Find(line.CallId), line))
+                {
+                    line.IsHeldByOperator = previousHold;
+                    ApplyAudioStateLocked();
+                }
             }
         }
     }

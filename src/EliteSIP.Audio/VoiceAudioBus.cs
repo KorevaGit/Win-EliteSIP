@@ -295,6 +295,37 @@ public sealed class VoiceAudioBus : IDisposable
         return WithEngine(token, engine => engine.Apply(configuration));
     }
 
+    /// <summary>Открывает новый маршрут до отключения рабочего запасного звука.</summary>
+    public bool TrySwitchRoute(AudioOwnerToken token, VoiceAudioConfiguration configuration, VoiceAudioHandlers handlers)
+    {
+        lock (_gate)
+        {
+            if (_disposed || !_ownership.IsOwner(token) || IsDeviceHung) { return false; }
+
+            var candidate = _factory(configuration);
+            try
+            {
+                candidate.Handlers = VoiceAudioHandlers.None;
+                StartWithDeadline(candidate, configuration);
+            }
+            catch
+            {
+                // По таймауту StartWithDeadline сам освободит движок после выхода из драйвера.
+                if (!IsDeviceHung) { _ = Task.Run(candidate.Dispose); }
+                throw;
+            }
+
+            var previous = _current;
+            previous.Handlers = VoiceAudioHandlers.None;
+            _current = candidate;
+            _lastConfiguration = configuration;
+            candidate.Handlers = handlers;
+            Volatile.Write(ref _published, new PublishedOwner(token, candidate));
+            _ = Task.Run(previous.Dispose);
+            return true;
+        }
+    }
+
     /// <summary>
     /// Уровни тракта для шкал — у того, кто им сейчас владеет. <c>null</c> —
     /// тракт свободен, и шкалам показывать нечего.

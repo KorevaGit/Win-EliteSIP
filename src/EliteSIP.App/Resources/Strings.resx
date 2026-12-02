@@ -1335,6 +1335,7 @@
   <data name="StatusAudioRecoveryRerouting" xml:space="preserve">
     <value>Restoring audio… New calls are routed to other operators</value>
   </data>
+  <data name="StatusAudioResumingCall" xml:space="preserve"><value>Audio restored. Taking the call off hold…</value></data>
   <data name="StatusAudioRecoveryDone" xml:space="preserve">
     <value>Done. Audio restored</value>
   </data>

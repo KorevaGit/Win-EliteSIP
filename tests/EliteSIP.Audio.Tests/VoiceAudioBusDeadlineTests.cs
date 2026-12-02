@@ -60,6 +60,36 @@ public sealed class VoiceAudioBusDeadlineTests
     }
 
     [Fact]
+    public async Task Зависший_возврат_на_гарнитуру_сохраняет_рабочий_запасной_тракт()
+    {
+        using var release = new ManualResetEventSlim();
+        var fallback = new FakeVoiceAudioEngine();
+        var hung = new FakeVoiceAudioEngine { BeforeStart = () => release.Wait() };
+        var headset = new FakeVoiceAudioEngine();
+        int created = 0;
+        using var bus = new VoiceAudioBus(fallback, _ => created++ == 0 ? hung : headset, startDeadline: Deadline);
+        var token = AudioOwnerToken.New();
+        var handlers = new VoiceAudioHandlers();
+        var route = new VoiceAudioConfiguration { InputDeviceId = "headset", OutputDeviceId = "headset-out" };
+        bus.Claim(token, new VoiceAudioConfiguration { InputDeviceId = "fallback" }, handlers);
+
+        try
+        {
+            Assert.Throws<VoiceAudioException>(() => bus.TrySwitchRoute(token, route, handlers));
+            Assert.True(bus.IsOwner(token));
+            Assert.Same(handlers, fallback.Handlers);
+            Assert.Same(VoiceAudioHandlers.None, hung.Handlers);
+            Assert.False(bus.TrySwitchRoute(token, route, handlers));
+        }
+        finally { release.Set(); }
+
+        Assert.True(await WaitUntilAsync(() => !bus.IsDeviceHung));
+        Assert.True(bus.TrySwitchRoute(token, route, handlers));
+        Assert.Same(handlers, headset.Handlers);
+        Assert.Same(VoiceAudioHandlers.None, fallback.Handlers);
+    }
+
+    [Fact]
     public void Обычный_подъём_укладывается_в_срок_и_берёт_тракт()
     {
         var engine = new FakeVoiceAudioEngine();

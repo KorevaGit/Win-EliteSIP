@@ -1287,8 +1287,7 @@ public sealed class PhoneService : IDisposable
                         continue;
                     }
 
-                    if (held) { await lines.HoldAsync(callId, false).ConfigureAwait(false); }
-                    held = false;
+                    if (held && !await ResumeAfterRecoveryAsync(lines, callId, session).ConfigureAwait(false)) { return; }
                     _recovering[callId] = 0;
                     ShowStatus(StatusSlot.AudioRecovery, "StatusAudioFallback", "speaker.wave.2", isWarning: true);
                     recovered = await ReturnToHeadsetAsync(callId, session, original, fallback).ConfigureAwait(false);
@@ -1297,8 +1296,8 @@ public sealed class PhoneService : IDisposable
 
                 _log($"звук линии {callId} восстановлен через {since.Elapsed.TotalSeconds:0} с");
                 RecordAudioRepair("повторное открытие тракта", "звук восстановлен", original.InputDeviceId);
+                if (held && !await ResumeAfterRecoveryAsync(lines, callId, session).ConfigureAwait(false)) { return; }
                 RecordHeadsetBack($"звук звонка восстановлен через {since.Elapsed.TotalSeconds:0} с");
-                if (held) { await lines.HoldAsync(callId, false).ConfigureAwait(false); }
                 recovered = true;
                 return;
             }
@@ -1321,6 +1320,23 @@ public sealed class PhoneService : IDisposable
             }
             OnUi(SyncLines);
         }
+    }
+
+    private async Task<bool> ResumeAfterRecoveryAsync(LineController lines, string callId, MediaSession session)
+    {
+        _recovering[callId] = 0;
+        ShowStatus(StatusSlot.AudioRecovery, "StatusAudioResumingCall", "clock", isWarning: true);
+        while (IsLiveSession(callId, session))
+        {
+            if (lines.ActiveCallId == callId && await lines.HoldAsync(callId, false).ConfigureAwait(false))
+            {
+                OnUi(SyncLines);
+                return IsLiveSession(callId, session);
+            }
+            OnUi(SyncLines);
+            await Task.Delay(AudioRecoveryRetry).ConfigureAwait(false);
+        }
+        return false;
     }
 
     /// <summary>
@@ -1400,7 +1416,15 @@ public sealed class PhoneService : IDisposable
                 }
 
                 if (!IsLiveSession(callId, session)) { return false; }
-                session.ApplyAudio(original);
+                try
+                {
+                    if (!session.TrySwitchAudioRoute(original)) { continue; }
+                }
+                catch (VoiceAudioException failure)
+                {
+                    RecordAudioRepair("возврат с запасного звука", failure.Message, probe.DeviceName);
+                    continue;
+                }
                 _log($"звук линии {callId} вернулся на «{probe.DeviceName}»");
                 RecordAudioRepair("возврат с запасного звука", "гарнитура отдаёт звук", probe.DeviceName);
                 RecordHeadsetBack($"звонок вернулся на гарнитуру «{probe.DeviceName}»");

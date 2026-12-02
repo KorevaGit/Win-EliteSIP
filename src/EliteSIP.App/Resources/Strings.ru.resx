@@ -1313,6 +1313,7 @@
   <data name="StatusAudioRecoveryRerouting" xml:space="preserve">
     <value>Восстанавливаем звук… Новые звонки направляются коллегам</value>
   </data>
+  <data name="StatusAudioResumingCall" xml:space="preserve"><value>Звук восстановлен. Снимаем звонок с удержания…</value></data>
   <data name="StatusAudioRecoveryDone" xml:space="preserve">
     <value>Готово. Звук восстановлен</value>
   </data>

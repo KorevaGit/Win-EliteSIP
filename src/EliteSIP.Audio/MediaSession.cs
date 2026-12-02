@@ -789,6 +789,17 @@ public sealed class MediaSession : IDisposable
         _bus.Apply(_token, updated);
     }
 
+    /// <summary>Пробует новый маршрут, сохраняя запасной при отказе драйвера.</summary>
+    public bool TrySwitchAudioRoute(VoiceAudioConfiguration audio)
+    {
+        var current = Volatile.Read(ref _audioConfiguration);
+        var updated = audio with { Codec = current.Codec, PacketTimeMilliseconds = current.PacketTimeMilliseconds };
+        if (!_bus.TrySwitchRoute(_token, updated, MakeHandlers())) { return false; }
+
+        Volatile.Write(ref _audioConfiguration, updated);
+        return true;
+    }
+
     /// <summary>
     /// Применяет согласованное направление к звуку.
     ///

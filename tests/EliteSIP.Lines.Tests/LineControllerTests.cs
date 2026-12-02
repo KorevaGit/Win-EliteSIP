@@ -101,6 +101,23 @@ public sealed class LineControllerTests
     }
 
     [Fact]
+    public async Task Отказ_снять_удержание_оставляет_линию_на_удержании_до_успешного_повтора()
+    {
+        FakeLineMedia media = await AttachAsync("a");
+        Assert.True(await _controller.HoldAsync("a", true));
+        _signaling.ReinviteFails.Add("a");
+
+        Assert.False(await _controller.HoldAsync("a", false));
+        Assert.True(Assert.Single(_controller.Lines).IsHeldByOperator);
+        Assert.False(media.Receiving);
+
+        _signaling.ReinviteFails.Remove("a");
+        Assert.True(await _controller.HoldAsync("a", false));
+        Assert.False(Assert.Single(_controller.Lines).IsHeldByOperator);
+        Assert.True(media.Receiving);
+    }
+
+    [Fact]
     public async Task СерверноеУдержаниеГлушитЛиниюДажеБезКнопки()
     {
         FakeLineMedia media = await AttachAsync("a");
