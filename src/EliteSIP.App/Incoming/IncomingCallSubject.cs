@@ -142,6 +142,10 @@ public sealed record IncomingCallSubject
     /// <summary>Прячет ли этот вызов номер собеседника целиком.</summary>
     public bool HidesNumber => Kind is IncomingCallKind.SelfCall;
 
+    // Текстовое имя в From может быть подписью входящей линии АТС.
+    // Для фильтра исключаем вызов по сделке и явно помеченную раздачу.
+    public bool CanFilter(bool requestsAutoAnswer) => !requestsAutoAnswer && Kind is not IncomingCallKind.SelfCall;
+
     /// <summary>Разбирает вызов по тому, что пришло в INVITE.</summary>
     ///
     /// <remarks>

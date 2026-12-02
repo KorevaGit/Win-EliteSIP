@@ -7,6 +7,17 @@ public sealed class CallRulesTests
     private static readonly DateTimeOffset Now = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
 
     [Theory]
+    [InlineData("74991234567", "Входящий на HR Ростелеком связь", false, true)]
+    [InlineData("74991234567", "Входящий на HR Ростелеком связь", true, false)]
+    [InlineData("712", "Входящий на HR Ростелеком связь", false, false)]
+    [InlineData("716", "Коллега", false, true)]
+    public void Подпись_линии_не_исключает_вызов_из_фильтра(string number, string name, bool autoAnswer, bool expected)
+    {
+        var subject = IncomingCallSubject.Classify(number, name, autoAnswer, "712", false);
+        Assert.Equal(expected, subject.CanFilter(autoAnswer));
+    }
+
+    [Theory]
     [InlineData("9061993910", NumberCategory.Mobile)]
     [InlineData("89061993910", NumberCategory.Mobile)]
     [InlineData("+7 906 199-39-10", NumberCategory.Mobile)]

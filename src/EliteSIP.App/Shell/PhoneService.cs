@@ -910,12 +910,10 @@ public sealed class PhoneService : IDisposable
             }
         });
 
-        // Фильтр и автоперевод — только для прямых вызовов: в раздаче номер
-        // принадлежит сотруднику, переведшему лид, а звонок по сделке набрала
-        // сама АТС для этого менеджера. Общий фильтр — раньше личного
-        // автоперевода: блокировку спама личное правило обходить не вправе.
+        // Общий фильтр идёт раньше личного автоперевода. Подпись внешнего
+        // вызова влияет на карточку, но сама по себе фильтр не отключает.
         var silent = false;
-        if (subject.Kind is IncomingCallKind.Caller)
+        if (subject.CanFilter(call.RequestsAutoAnswer))
         {
             if (_settings.CallFilter.IsActiveFor(_settings.Panel.PresetID)
                 && CallRules.Filter(_settings.CallFilter.ToRules(), call.CallerNumber, DateTimeOffset.Now) is { } rule)
@@ -1011,8 +1009,8 @@ public sealed class PhoneService : IDisposable
     private int? Screen(SipInboundScreening offer)
     {
         if (_screen is not { } screen
-            || IncomingCallSubject.Classify(offer.CallerNumber, offer.CallerName, offer.RequestsAutoAnswer, screen.OwnNumber, false).Kind
-                is not IncomingCallKind.Caller)
+            || !IncomingCallSubject.Classify(offer.CallerNumber, offer.CallerName, offer.RequestsAutoAnswer, screen.OwnNumber, false)
+                .CanFilter(offer.RequestsAutoAnswer))
         {
             return null;
         }
