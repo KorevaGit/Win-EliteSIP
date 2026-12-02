@@ -1332,6 +1332,18 @@
   <data name="StatusAudioRecovering" xml:space="preserve">
     <value>Headset not responding — caller on hold, restoring audio</value>
   </data>
+  <data name="StatusAudioRecoveryRerouting" xml:space="preserve">
+    <value>Restoring audio… New calls are routed to other operators</value>
+  </data>
+  <data name="StatusAudioRecoveryDone" xml:space="preserve">
+    <value>Done. Audio restored</value>
+  </data>
+  <data name="StatusAudioRecoveryFailed" xml:space="preserve">
+    <value>Could not restore audio. Reconnect your headset</value>
+  </data>
+  <data name="SettingsAudioRecovery" xml:space="preserve"><value>Audio recovery</value></data>
+  <data name="SettingsRejectDuringAudioRecovery" xml:space="preserve"><value>Route new calls to other operators during recovery</value></data>
+  <data name="SettingsRejectDuringAudioRecoveryNote" xml:space="preserve"><value>While restoring audio, EliteSIP briefly returns Busy (SIP 486) so the PBX can route the call to another operator.</value></data>
   <data name="StatusMicStalled" xml:space="preserve">
     <value>Headset sends no audio — reconnect it</value>
   </data>

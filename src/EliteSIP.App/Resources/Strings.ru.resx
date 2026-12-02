@@ -1310,6 +1310,18 @@
   <data name="StatusAudioRecovering" xml:space="preserve">
     <value>Гарнитура не отвечает — клиент на удержании, восстанавливаем звук</value>
   </data>
+  <data name="StatusAudioRecoveryRerouting" xml:space="preserve">
+    <value>Восстанавливаем звук… Новые звонки направляются коллегам</value>
+  </data>
+  <data name="StatusAudioRecoveryDone" xml:space="preserve">
+    <value>Готово. Звук восстановлен</value>
+  </data>
+  <data name="StatusAudioRecoveryFailed" xml:space="preserve">
+    <value>Не удалось восстановить звук. Переподключите гарнитуру</value>
+  </data>
+  <data name="SettingsAudioRecovery" xml:space="preserve"><value>Восстановление звука</value></data>
+  <data name="SettingsRejectDuringAudioRecovery" xml:space="preserve"><value>Направлять новые звонки коллегам во время ремонта</value></data>
+  <data name="SettingsRejectDuringAudioRecoveryNote" xml:space="preserve"><value>При восстановлении звука EliteSIP кратковременно отвечает «Занято» (SIP 486), чтобы АТС могла передать вызов другому оператору.</value></data>
   <data name="StatusMicStalled" xml:space="preserve">
     <value>Гарнитура не передаёт звук — переподключите её</value>
   </data>

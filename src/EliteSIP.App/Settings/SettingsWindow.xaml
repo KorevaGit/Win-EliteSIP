@@ -407,6 +407,12 @@
                 <theme:SettingsNote Text="{res:Loc AudioSelfTestBusy}" Visibility="{Binding IsSelfTestBlockedByCall, Converter={StaticResource BoolToVisibility}}" />
                 <theme:SettingsNote Text="{Binding SelfTestResult}" Visibility="{Binding HasSelfTestResult, Converter={StaticResource BoolToVisibility}}" />
               </theme:SettingsSection>
+              <theme:SettingsSection Header="{res:Loc SettingsAudioRecovery}" Tag="settings.speaker">
+                <CheckBox Style="{StaticResource SettingsSwitchStyle}" IsChecked="{Binding Settings.Audio.RejectIncomingDuringAudioRecovery}">
+                  <TextBlock Text="{res:Loc SettingsRejectDuringAudioRecovery}" TextWrapping="Wrap" />
+                </CheckBox>
+                <theme:SettingsNote Text="{res:Loc SettingsRejectDuringAudioRecoveryNote}" />
+              </theme:SettingsSection>
               <theme:SettingsSection Header="{res:Loc SettingsMelody}" Tag="settings.bell">
                 <CheckBox Style="{StaticResource SettingsSwitchStyle}" IsChecked="{Binding Settings.Ringtone.IsEnabled}">
                   <StackPanel Orientation="Horizontal">

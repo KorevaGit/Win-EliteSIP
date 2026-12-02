@@ -613,7 +613,8 @@ public sealed class PhoneService : IDisposable
 
         _bus = new VoiceAudioBus(
             new WasapiVoiceAudioEngine(audio),
-            settings => new WasapiVoiceAudioEngine(settings));
+            settings => new WasapiVoiceAudioEngine(settings),
+            startDeadline: CallAudioStartDeadline);
 
         _lines = new LineController(new SipUserAgentSignaling(_agent), _log)
         {
@@ -827,6 +828,15 @@ public sealed class PhoneService : IDisposable
 
     private void Offer(SipIncomingCall call)
     {
+        if (_agent is { } agent && ShouldRejectDuringAudioRecovery(_settings.Audio.RejectIncomingDuringAudioRecovery,
+                _recovering.Values, Environment.TickCount64))
+        {
+            _ = agent.RejectIncomingCallAsync(call.CallId, status: 486);
+            _log($"входящий от {call.DisplayNumber}: 486, пока восстанавливается звук");
+            ShowStatus(StatusSlot.AudioRecovery, "StatusAudioRecoveryRerouting", "speaker.slash", isWarning: true);
+            return;
+        }
+
         if (_agent is null || _bus is null || _lines is null || _incoming.IsVisible)
         {
             _ = _agent?.RejectIncomingCallAsync(call.CallId);
@@ -1173,7 +1183,7 @@ public sealed class PhoneService : IDisposable
     /// </remarks>
     private void BeginAudioRecovery(string callId, MediaSession session, VoiceAudioException failure)
     {
-        if (!_recovering.TryAdd(callId, 0))
+        if (!_recovering.TryAdd(callId, Environment.TickCount64 + AudioRecoveryRoutingMilliseconds))
         {
             return;
         }
@@ -1181,7 +1191,7 @@ public sealed class PhoneService : IDisposable
         string message = $"звук линии {callId} не поднялся: {failure.Message}; клиент на удержании, восстанавливаем";
         _log(message);
         ClientEventLog.Shared.Record(ClientEventLog.Kind.Audio, ClientEventLog.Level.Warning, message);
-        ShowStatus(StatusSlot.Audio, "StatusAudioRecovering", "speaker.slash", isWarning: true);
+        ShowStatus(StatusSlot.AudioRecovery, "StatusAudioRecovering", "speaker.slash", isWarning: true);
         _audioRepair.Request("звук не поднялся в звонке");
         OnUi(() =>
         {
@@ -1194,6 +1204,7 @@ public sealed class PhoneService : IDisposable
     private async Task RecoverAudioAsync(string callId, MediaSession session)
     {
         var since = System.Diagnostics.Stopwatch.StartNew();
+        bool recovered = false;
         try
         {
             if (_lines is not LineController lines)
@@ -1206,6 +1217,7 @@ public sealed class PhoneService : IDisposable
             VoiceAudioConfiguration original = AudioConfiguration();
             int attempts = 0;
             bool fallbackTried = false;
+            bool failureShown = false;
             while (IsLiveSession(callId, session))
             {
                 await Task.Delay(AudioRecoveryRetry).ConfigureAwait(false);
@@ -1221,6 +1233,14 @@ public sealed class PhoneService : IDisposable
                 }
                 catch (VoiceAudioException)
                 {
+                    if (!failureShown && attempts >= 3)
+                    {
+                        failureShown = true;
+                        _recovering[callId] = 0;
+                        ShowStatus(StatusSlot.AudioRecovery, "StatusAudioRecoveryFailed", "speaker.slash", isWarning: true);
+                        AttentionSound();
+                    }
+
                     if (attempts < AudioFallbackAfterAttempts || fallbackTried) { continue; }
                     fallbackTried = true;
                     if (await TryFallbackAsync(callId, session, original).ConfigureAwait(false) is not AudioFallback.Choice fallback)
@@ -1230,14 +1250,16 @@ public sealed class PhoneService : IDisposable
 
                     if (held) { await lines.HoldAsync(callId, false).ConfigureAwait(false); }
                     held = false;
-                    ShowStatus(StatusSlot.Audio, "StatusAudioFallback", "speaker.wave.2", isWarning: true);
-                    await ReturnToHeadsetAsync(callId, session, original, fallback).ConfigureAwait(false);
+                    _recovering[callId] = 0;
+                    ShowStatus(StatusSlot.AudioRecovery, "StatusAudioFallback", "speaker.wave.2", isWarning: true);
+                    recovered = await ReturnToHeadsetAsync(callId, session, original, fallback).ConfigureAwait(false);
                     return;
                 }
 
                 _log($"звук линии {callId} восстановлен через {since.Elapsed.TotalSeconds:0} с");
                 RecordHeadsetBack($"звук звонка восстановлен через {since.Elapsed.TotalSeconds:0} с");
                 if (held) { await lines.HoldAsync(callId, false).ConfigureAwait(false); }
+                recovered = true;
                 return;
             }
 
@@ -1246,7 +1268,17 @@ public sealed class PhoneService : IDisposable
         finally
         {
             _recovering.TryRemove(callId, out _);
-            if (_recovering.IsEmpty) { ClearStatus(StatusSlot.Audio); }
+            if (_recovering.IsEmpty)
+            {
+                if (recovered)
+                {
+                    ShowStatus(StatusSlot.AudioRecovery, "StatusAudioRecoveryDone", "speaker.wave.2", lifetime: TimeSpan.FromSeconds(4));
+                }
+                else
+                {
+                    ClearStatus(StatusSlot.AudioRecovery);
+                }
+            }
             OnUi(SyncLines);
         }
     }
@@ -1291,7 +1323,7 @@ public sealed class PhoneService : IDisposable
     /// Звонок на запасном звуке: как только гарнитура снова отдаёт звук,
     /// вернуть его на неё, не дожидаясь конца разговора.
     /// </summary>
-    private async Task ReturnToHeadsetAsync(string callId, MediaSession session, VoiceAudioConfiguration original, AudioFallback.Choice fallback)
+    private async Task<bool> ReturnToHeadsetAsync(string callId, MediaSession session, VoiceAudioConfiguration original, AudioFallback.Choice fallback)
     {
         var changes = Channel.CreateBounded<bool>(1);
         void OnDeviceChanged(AudioDeviceChange change)
@@ -1310,7 +1342,7 @@ public sealed class PhoneService : IDisposable
                 using var timeout = new CancellationTokenSource(AudioReturnCheck);
                 try { await changes.Reader.ReadAsync(timeout.Token).ConfigureAwait(false); }
                 catch (OperationCanceledException) when (timeout.IsCancellationRequested) { }
-                if (!IsLiveSession(callId, session)) { return; }
+                if (!IsLiveSession(callId, session)) { return false; }
 
                 var probe = await CaptureHealthProbe.RunExactAsync(original.InputDeviceId, original.WindowsProcessing).ConfigureAwait(false);
                 if (probe.Health != CaptureHealth.Healthy || probe.DeviceId == fallback.Capture.Id)
@@ -1318,17 +1350,18 @@ public sealed class PhoneService : IDisposable
                     continue;
                 }
 
-                if (!IsLiveSession(callId, session)) { return; }
+                if (!IsLiveSession(callId, session)) { return false; }
                 session.ApplyAudio(original);
                 _log($"звук линии {callId} вернулся на «{probe.DeviceName}»");
                 RecordHeadsetBack($"звонок вернулся на гарнитуру «{probe.DeviceName}»");
-                return;
+                return true;
             }
         }
         finally
         {
             _audioHealth.DeviceChanged -= OnDeviceChanged;
         }
+        return false;
     }
 
     internal static bool CanWakeHeadsetCheck(AudioDeviceChange change, string? headsetId, string fallbackId)
@@ -1346,6 +1379,9 @@ public sealed class PhoneService : IDisposable
 
     private bool IsLiveSession(string callId, MediaSession session) =>
         !_disposed && _sessions.TryGetValue(callId, out var current) && ReferenceEquals(current, session);
+
+    internal static bool ShouldRejectDuringAudioRecovery(bool enabled, IEnumerable<long> deadlines, long now) =>
+        enabled && deadlines.Any(deadline => deadline > now);
 
     /// <summary>Отклоняет вызов по кнопке оператора.</summary>
     private async Task DeclineAsync(SipIncomingCall call)
@@ -2652,6 +2688,7 @@ public sealed class PhoneService : IDisposable
     private enum StatusSlot
     {
         Connection,
+        AudioRecovery,
         Audio,
         Microphone,
         Inbound,
@@ -2662,7 +2699,9 @@ public sealed class PhoneService : IDisposable
     private readonly DispatcherTimer _monitor;
     private readonly AudioHealthWatch _audioHealth;
     private readonly AudioRepairTrigger _audioRepair;
-    private readonly ConcurrentDictionary<string, byte> _recovering = new();
+    private readonly ConcurrentDictionary<string, long> _recovering = new();
+    private static readonly TimeSpan CallAudioStartDeadline = TimeSpan.FromMilliseconds(1500);
+    private const int AudioRecoveryRoutingMilliseconds = 12_000;
     private static readonly TimeSpan AudioRecoveryRetry = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan AudioReturnCheck = TimeSpan.FromSeconds(10);
     private const int AudioFallbackAfterAttempts = 2;

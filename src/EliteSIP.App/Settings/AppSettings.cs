@@ -62,6 +62,7 @@ public sealed class AudioSettings : Observable
     private bool _microphoneMuted;
     private bool _releasesDeviceWhenIdle = true;
     private bool _mutesSystemSounds;
+    private bool _rejectIncomingDuringAudioRecovery;
     private EliteSIP.Audio.WindowsCaptureProcessing _windowsProcessing = EliteSIP.Audio.WindowsCaptureProcessing.Auto;
 
     /// <summary>Постоянный идентификатор конечной точки. <c>null</c> — системное.</summary>
@@ -191,6 +192,12 @@ public sealed class AudioSettings : Observable
     {
         get => _mutesSystemSounds;
         set => Set(ref _mutesSystemSounds, value);
+    }
+
+    public bool RejectIncomingDuringAudioRecovery
+    {
+        get => _rejectIncomingDuringAudioRecovery;
+        set => Set(ref _rejectIncomingDuringAudioRecovery, value);
     }
 
     /// <summary>Отпускать ли устройство между звонками.</summary>
