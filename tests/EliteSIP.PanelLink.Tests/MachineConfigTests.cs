@@ -246,6 +246,22 @@ public sealed class MachineConfigTests
     }
 
     [Fact]
+    public void Расписание_сна_приезжает_с_конфигурацией_и_меняет_отпечаток()
+    {
+        var machine = MachineKeyPair.Generate();
+        var spark = new Spark();
+        var config = MachineConfig.Open(
+            spark.Config(machine.PublicKey, InstallationID, 1, new
+            {
+                number = "205",
+                sleep_policy = new { mode = "work_hours", start = "22:30", end = "06:00" },
+            }), spark.PublicKey, InstallationID, machine);
+
+        Assert.Equal(new SleepPolicy("work_hours", new TimeOnly(22, 30), new TimeOnly(6, 0)), config.Sleep);
+        Assert.NotEqual((config with { Sleep = null }).Fingerprint(), config.Fingerprint());
+    }
+
+    [Fact]
     public void Ключ_машины_сохраняется_и_восстанавливается()
     {
         var machine = MachineKeyPair.Generate();

@@ -85,6 +85,8 @@ public sealed record MachineConfig
     /// </summary>
     public AutoTransfer? Transfer { get; init; }
 
+    public SleepPolicy? Sleep { get; init; }
+
     /// <summary>Автоперевод: <c>match</c> — <c>category</c>, <c>number</c> или <c>prefix</c>.</summary>
     public sealed record AutoTransfer(bool Enabled, IReadOnlyList<TransferRule> Rules);
 
@@ -125,6 +127,13 @@ public sealed record MachineConfig
             {
                 text.Append(rule.Match).Append('\t').Append(rule.Value).Append('\t').Append(rule.Target).Append('\n');
             }
+        }
+
+        if (Sleep is { } sleep)
+        {
+            text.Append("sleep_policy ").Append(sleep.Mode).Append('\t')
+                .Append(sleep.Start?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)).Append('\t')
+                .Append(sleep.End?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
         }
 
         foreach (var line in Lines)
@@ -260,6 +269,7 @@ public sealed record MachineConfig
             PresetID = content.PresetID?.Trim() ?? string.Empty,
             PresetName = content.PresetName?.Trim() ?? string.Empty,
             AdminPassword = content.AdminPassword ?? string.Empty,
+            Sleep = content.Sleep?.ToPolicy(),
             Transfer = content.AutoTransfer is { } transfer
                 ? new AutoTransfer(
                     transfer.Enabled ?? false,
@@ -380,6 +390,37 @@ public sealed record MachineConfig
 
         [JsonPropertyName("auto_transfer")]
         public WireTransfer? AutoTransfer { get; init; }
+
+        [JsonPropertyName("sleep_policy")]
+        public WireSleepPolicy? Sleep { get; init; }
+    }
+
+    private sealed class WireSleepPolicy
+    {
+        [JsonPropertyName("mode")]
+        public string? Mode { get; init; }
+        [JsonPropertyName("start")]
+        public string? Start { get; init; }
+        [JsonPropertyName("end")]
+        public string? End { get; init; }
+
+        public SleepPolicy? ToPolicy()
+        {
+            if (Mode is null) { return null; }
+            var start = ParseTime(Start);
+            var end = ParseTime(End);
+            if (Start is not null && start is null || End is not null && end is null)
+            {
+                return null;
+            }
+
+            var policy = new SleepPolicy(Mode, start, end);
+            return policy.IsValid ? policy : null;
+        }
+
+        private static TimeOnly? ParseTime(string? value) =>
+            TimeOnly.TryParseExact(value, "HH:mm", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var time) ? time : null;
     }
 
     private sealed class WireTransfer

@@ -39,6 +39,7 @@ public partial class App : Application, IDisposable
     private PanelWindow? _panelWindow;
     private TrayIcon? _tray;
     private SleepGuard? _sleepGuard;
+    private DispatcherTimer? _sleepPolicyTimer;
     private PhoneService? _phone;
     private IncomingCallPresenter? _incoming;
     private PanelLineHost? _panelLine;
@@ -454,14 +455,27 @@ public partial class App : Application, IDisposable
         Mark("значок");
 
         _sleepGuard = new SleepGuard(Log);
-        _sleepGuard.Update(!model.IsOfflineByChoice);
+        void UpdateSleepPolicy()
+        {
+            var policy = _settings.Panel.Mode == PanelMode.Managed ? _settings.Panel.SleepPolicy : null;
+            bool hold = policy is { IsValid: true }
+                ? policy.ShouldHold(model.IsOfflineByChoice, model.Registration == RegistrationState.Registered,
+                    TimeOnly.FromDateTime(DateTime.Now))
+                : !model.IsOfflineByChoice;
+            _sleepGuard?.Update(hold);
+        }
+
+        UpdateSleepPolicy();
         model.PropertyChanged += (_, change) =>
         {
-            if (change.PropertyName is nameof(PanelViewModel.IsOfflineByChoice))
+            if (change.PropertyName is nameof(PanelViewModel.IsOfflineByChoice) or nameof(PanelViewModel.Registration))
             {
-                _sleepGuard?.Update(!model.IsOfflineByChoice);
+                UpdateSleepPolicy();
             }
         };
+        _sleepPolicyTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        _sleepPolicyTimer.Tick += (_, _) => UpdateSleepPolicy();
+        _sleepPolicyTimer.Start();
 
         // Линия панели (W10): предустановки раз в два часа, отзыв раз в
         // пятнадцать минут. Заводится после панели и телефона, потому что
@@ -1799,6 +1813,7 @@ public partial class App : Application, IDisposable
         _tray?.Dispose();
         _tray = null;
 
+        _sleepPolicyTimer?.Stop();
         _sleepGuard?.Dispose();
         _sleepGuard = null;
 

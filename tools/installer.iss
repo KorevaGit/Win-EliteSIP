@@ -321,6 +321,11 @@ Filename: "{app}\{#AppExe}"; Parameters: "--after-setup"; Description: "Запу
 Filename: "{app}\{#UpdaterExe}"; Parameters: "--relaunch"; \
     Flags: nowait runhidden; Check: WizardSilent
 
+; Применить настройки питания USB сразу через задачу SYSTEM.
+Filename: "{sys}\schtasks.exe"; \
+    Parameters: "/Run /TN ""{#AppName}\Update"""; \
+    Flags: runhidden; StatusMsg: "Настройка питания USB-гарнитур..."
+
 [UninstallRun]
 ; Софтфон закрывается первым, и это не вежливость.
 ;

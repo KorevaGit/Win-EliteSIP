@@ -51,7 +51,7 @@ internal sealed class SleepGuard : IDisposable
         }
 
         _held = hold;
-        _log(hold ? "сон: автоматический запрещён, пока оператор на линии" : "сон: автоматический снова разрешён");
+        _log(hold ? "сон: автоматический запрещён текущей настройкой" : "сон: автоматический снова разрешён");
     }
 
     public void Dispose() => Update(false);

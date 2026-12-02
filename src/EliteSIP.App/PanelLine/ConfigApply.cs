@@ -94,6 +94,8 @@ internal static class ConfigApply
             }
         }
 
+        settings.Panel.SleepPolicy = config.Sleep;
+
         ApplyAdminPassword(settings, config.AdminPassword, adminAccess, log);
         NoteWorkFormatLock(settings, config.WorkFormatLocked && site is not null ? config.WorkFormat : string.Empty, log);
 
