@@ -33,7 +33,9 @@ public sealed class SignalSoundPlayer : IDisposable
     private ISignalOutput? _output;
     private Signal? _wantedSignal;
     private readonly LatestAudioWork _signalWork;
-    internal Func<string?, ISignalOutput> OutputFactory { get; set; } = id => new SignalOutput(Open(id));
+    internal Func<string?, ISignalOutput> OutputFactory { get; set; } = id => WmmeVoiceAudioEngine.IsSelected
+        ? new WaveSignalOutput(WmmeVoiceAudioEngine.Device(id, AudioDeviceDirection.Render))
+        : new SignalOutput(Open(id));
 
     /// <summary>Что играет: гудки и рингтон снимаются каждый своей кнопкой.</summary>
 
@@ -58,6 +60,11 @@ public sealed class SignalSoundPlayer : IDisposable
                 return _wantedSignal is not null;
             }
         }
+    }
+
+    internal bool IsOutputStarted
+    {
+        get { lock (_gate) { return _output is not null; } }
     }
 
     /// <summary>Гудки звонящему. Повторный вызов ничего не меняет.</summary>

@@ -66,9 +66,10 @@ internal static class CallProbe
     private static VoiceAudioBus MakeBus()
     {
         VoiceAudioConfiguration configuration = new();
-        return new VoiceAudioBus(
-            new WasapiVoiceAudioEngine(configuration),
-            settings => new WasapiVoiceAudioEngine(settings));
+        static IVoiceAudioEngine Open(VoiceAudioConfiguration settings) => WmmeVoiceAudioEngine.IsSelected
+            ? new WmmeVoiceAudioEngine(settings)
+            : new WasapiVoiceAudioEngine(settings);
+        return new VoiceAudioBus(Open(configuration), Open);
     }
 
     private static async Task<bool> PlaceAsync(

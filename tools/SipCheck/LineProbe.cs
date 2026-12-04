@@ -350,9 +350,10 @@ internal sealed class LineProbe(SipUserAgent agent, VoiceAudioBus bus) : IDispos
     private static VoiceAudioBus MakeBus()
     {
         VoiceAudioConfiguration configuration = new();
-        return new VoiceAudioBus(
-            new WasapiVoiceAudioEngine(configuration),
-            settings => new WasapiVoiceAudioEngine(settings));
+        static IVoiceAudioEngine Open(VoiceAudioConfiguration settings) => WmmeVoiceAudioEngine.IsSelected
+            ? new WmmeVoiceAudioEngine(settings)
+            : new WasapiVoiceAudioEngine(settings);
+        return new VoiceAudioBus(Open(configuration), Open);
     }
 
     private static string Describe(DtmfOutcome outcome) => outcome switch

@@ -72,7 +72,7 @@ public static class CaptureHealthProbe
         var thread = new Thread(() =>
         {
             try { completion.TrySetResult(Probe(inputDeviceId, processing, exact)); }
-            catch (Exception error) when (AudioDeviceCatalog.IsAudioFailure(error) || error is InvalidOperationException or ArgumentException)
+            catch (Exception error) when (AudioDeviceCatalog.IsAudioFailure(error) || error is InvalidOperationException or ArgumentException or VoiceAudioException or NAudio.MmException)
             {
                 completion.TrySetResult(new CaptureProbeResult(CaptureHealth.Failed, null, error.Message, inputDeviceId));
             }
@@ -106,6 +106,29 @@ public static class CaptureHealthProbe
         if (input is null)
         {
             return new CaptureProbeResult(CaptureHealth.NoDevice, null, "микрофона нет");
+        }
+
+        if (WmmeVoiceAudioEngine.IsSelected)
+        {
+            using var wave = new WaveIn
+            {
+                DeviceNumber = WmmeVoiceAudioEngine.Device(input.ID, AudioDeviceDirection.Capture),
+                WaveFormat = new WaveFormat(16000, 16, 1),
+                BufferMilliseconds = 20,
+            };
+            long frames = 0;
+            int signal = 0;
+            wave.DataAvailable += (_, args) =>
+            {
+                Interlocked.Add(ref frames, args.BytesRecorded / 2);
+                if (args.BufferSpan.ContainsAnyExcept((byte)0)) { Volatile.Write(ref signal, 1); }
+            };
+            wave.StartRecording();
+            Thread.Sleep(ListenWindow);
+            wave.StopRecording();
+            long count = Interlocked.Read(ref frames);
+            return new CaptureProbeResult(Classify(count, Volatile.Read(ref signal) != 0),
+                input.FriendlyName, $"WMME: {count} кадров", input.ID);
         }
 
         var (result, raw) = Listen(input, processing);
