@@ -74,14 +74,14 @@ internal static class UpdateHandoff
     /// откажется и будет ждать нового согласия: спрашивать человека — не его
     /// дело, а наше.
     /// </remarks>
-    internal static bool Request(Version version, Action<string> log)
+    internal static string? Request(Version version, Action<string> log)
     {
         try
         {
             Directory.CreateDirectory(SharedDirectory);
-            File.WriteAllText(RequestPath, version.ToString(3));
-
-            return true;
+            string request = $"{version.ToString(3)} ready {Guid.NewGuid():N}";
+            File.WriteAllText(RequestPath, request);
+            return request;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -89,6 +89,20 @@ internal static class UpdateHandoff
             // установщиком. Обновиться она не сможет, и сказать об этом надо.
             log($"обновление не передано: {error.Message}");
 
+            return null;
+        }
+    }
+
+    internal static bool IsInstallerReady(string request)
+    {
+        try
+        {
+            string path = Path.Combine(AppContext.BaseDirectory, "updates", "install-ready");
+            return DateTime.UtcNow - File.GetLastWriteTimeUtc(path) < TimeSpan.FromSeconds(45)
+                && string.Equals(File.ReadAllText(path), request, StringComparison.Ordinal);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
             return false;
         }
     }
@@ -99,8 +113,7 @@ internal static class UpdateHandoff
     ///
     /// <remarks>
     /// Не беда, если не вышло: задача просыпается сама каждые десять минут и
-    /// увидит отметку тогда. Поэтому отказ здесь возвращается, а не бросается —
-    /// от него зависит только то, уходить ли нам сейчас с дороги.
+    /// увидит отметку тогда. Готовность установки подтверждается отдельно.
     ///
     /// Аргументов задаче не передаётся, и это намеренно: задача работает от
     /// SYSTEM, а аргументы от вызывающего означали бы запуск произвольного кода

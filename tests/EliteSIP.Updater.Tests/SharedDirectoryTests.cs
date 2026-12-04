@@ -54,6 +54,16 @@ public sealed class SharedDirectoryTests : IDisposable
     }
 
     [Fact]
+    public void ReadsReadinessRequestWithoutChangingItsVersion()
+    {
+        const string request = "1.0.13 ready 0123456789abcdef0123456789abcdef";
+        File.WriteAllText(RequestPath, request);
+        var consent = Request.Read(RequestPath);
+        Assert.Equal(new Version(1, 0, 13), consent?.Version);
+        Assert.Equal(request, consent?.ReadyRequest);
+    }
+
+    [Fact]
     public void ОтметкиНет_СогласияНет()
     {
         Assert.Null(Request.Read(RequestPath));

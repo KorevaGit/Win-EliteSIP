@@ -67,8 +67,8 @@ public sealed class VoiceAudioBus : IDisposable
     private readonly DelayedWorkScheduler _schedule;
     private readonly TimeSpan _retirementDelay;
     private readonly TimeSpan _startDeadline;
-    private Task? _abandonedStart;
-    private (string? Input, string? Output) _abandonedDevices;
+    private sealed record AbandonedStart(string? Input, string? Output, Task Cleanup);
+    private AbandonedStart[] _abandonedStarts = [];
     private readonly AudioOwnership _ownership = new();
 
     private IVoiceAudioEngine _current;
@@ -137,6 +137,7 @@ public sealed class VoiceAudioBus : IDisposable
         ArgumentNullException.ThrowIfNull(handlers);
         if (token.IsNone) { throw new ArgumentException("пустой ключ не может владеть трактом", nameof(token)); }
 
+        using var trace = new AudioOperationTrace(handlers.Diagnostic, $"Claim {token}", "ожидание шины");
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -152,7 +153,7 @@ public sealed class VoiceAudioBus : IDisposable
             // свой замок, и даже его остановка ждала бы Windows.
             // Другие устройства — можно: так звонок уходит на запасной звук,
             // пока зависшая гарнитура не вернулась.
-            if (IsDeviceHung && _abandonedDevices == (configuration.InputDeviceId, configuration.OutputDeviceId))
+            if (HasConflictingStart(configuration))
             {
                 throw new VoiceAudioException("гарнитура не отвечает в Windows: прежнее открытие ещё не вернулось");
             }
@@ -168,10 +169,13 @@ public sealed class VoiceAudioBus : IDisposable
 
             try
             {
+                trace.Stage = "остановка предыдущего тракта";
                 engine.Stop();
+                trace.Stage = "настройка тракта";
                 engine.Reconfigure(configuration);
                 engine.Handlers = handlers;
                 cancellationToken.ThrowIfCancellationRequested();
+                trace.Stage = "запуск с таймаутом";
                 StartWithDeadline(engine, configuration);
                 if (cancellationToken.IsCancellationRequested)
                 {
@@ -384,7 +388,13 @@ public sealed class VoiceAudioBus : IDisposable
     /// Звонок, начатый раньше срока, освобождение отменяет.
     /// </summary>
     /// <summary>Устройство зависло: прежний подъём ещё не вернулся из Windows.</summary>
-    public bool IsDeviceHung => Volatile.Read(ref _abandonedStart) is { IsCompleted: false };
+    public bool IsDeviceHung =>
+        Volatile.Read(ref _abandonedStarts).Any(start => !start.Cleanup.IsCompleted);
+
+    private bool HasConflictingStart(VoiceAudioConfiguration configuration) =>
+        Volatile.Read(ref _abandonedStarts).Any(start => !start.Cleanup.IsCompleted
+            && (string.Equals(start.Input, configuration.InputDeviceId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(start.Output, configuration.OutputDeviceId, StringComparison.OrdinalIgnoreCase)));
 
     private void StartWithDeadline(IVoiceAudioEngine engine, VoiceAudioConfiguration configuration)
     {
@@ -418,12 +428,18 @@ public sealed class VoiceAudioBus : IDisposable
         // Зависший движок больше не наш: из общего состояния он вынут, и
         // когда Windows всё-таки вернёт вызов, его разберут там же.
         engine.Handlers = VoiceAudioHandlers.None;
-        _abandonedDevices = (configuration.InputDeviceId, configuration.OutputDeviceId);
-        Volatile.Write(ref _abandonedStart, started.Task.ContinueWith(
-            _ => RetireAbandoned(engine, configuration),
+        Task cleanup = started.Task.ContinueWith(
+            completed =>
+            {
+                _ = completed.Exception;
+                RetireAbandoned(engine, configuration);
+            },
             CancellationToken.None,
             TaskContinuationOptions.None,
-            TaskScheduler.Default));
+            TaskScheduler.Default);
+        Volatile.Write(ref _abandonedStarts,
+            [.. _abandonedStarts.Where(start => !start.Cleanup.IsCompleted),
+                new AbandonedStart(configuration.InputDeviceId, configuration.OutputDeviceId, cleanup)]);
         ReplaceAbandoned(engine, configuration);
 
         throw new VoiceAudioException(

@@ -156,6 +156,23 @@ public sealed class StartupAndUpdateTests
         Assert.Equal(2, offers);
     });
 
+    [Fact]
+    public void Automatic_offer_waits_after_a_call_but_manual_offer_is_available() => WpfHost.Run(() =>
+    {
+        int offers = 0;
+        using var updates = new UpdateService(() => false, _ => { }, () => { }, _ => { });
+        updates.OfferAfterCall();
+        WpfHost.SetPrivate(updates, nameof(UpdateService.ReadyVersion), new Version(1, 2, 3));
+        typeof(UpdateService).GetField("_readyInstaller", System.Reflection.BindingFlags.Instance
+            | System.Reflection.BindingFlags.NonPublic)!.SetValue(updates, "staged.exe");
+        updates.AskToInstall = _ => { offers++; return false; };
+
+        updates.Offer();
+        Assert.Equal(0, offers);
+        updates.Offer(userInitiated: true);
+        Assert.Equal(1, offers);
+    });
+
     private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)

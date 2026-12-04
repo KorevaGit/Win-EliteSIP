@@ -127,7 +127,12 @@ internal static class Request
 
             var text = Encoding.UTF8.GetString(buffer, 0, read).Trim();
 
-            return Version.TryParse(text, out var version) ? new Consent(version, written) : null;
+            var fields = text.Split(' ');
+            if (!Version.TryParse(fields[0], out var version)) { return null; }
+            if (fields.Length == 1) { return new Consent(version, written); }
+            return fields.Length == 3 && fields[1] == "ready" && Guid.TryParseExact(fields[2], "N", out _)
+                ? new Consent(version, written, text)
+                : null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -283,7 +288,7 @@ internal static class LaunchPolicy
         => appRunningInActiveSession || consent is not null;
 }
 
-internal readonly record struct Consent(Version Version, DateTime WrittenUtc)
+internal readonly record struct Consent(Version Version, DateTime WrittenUtc, string? ReadyRequest = null)
 {
     /// <summary>Как согласие запоминается в <see cref="Paths.RequestHandled"/>.</summary>
     internal string Stamp => string.Create(

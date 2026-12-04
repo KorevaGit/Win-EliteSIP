@@ -91,17 +91,23 @@ internal static class UsbAudioPower
 
     private static void EnforceDevices(UpdaterLog log)
     {
-        using RegistryKey? usb = Registry.LocalMachine.OpenSubKey(UsbEnum);
-        if (usb is null) { return; }
-
         foreach (UsbInstance target in AudioTargets(ReadInstances()))
         {
-            using RegistryKey parameters = usb.CreateSubKey($@"{target.Device}\{target.Instance}\Device Parameters", writable: true);
-            var changed = DeviceValues.Where(name => parameters.GetValue(name) is not int value || value != 0).ToList();
-            if (changed.Count == 0) { continue; }
+            string path = $@"{UsbEnum}\{target.Device}\{target.Instance}\Device Parameters";
+            try
+            {
+                using RegistryKey? current = Registry.LocalMachine.OpenSubKey(path);
+                var changed = DeviceValues.Where(name => current?.GetValue(name) is not int value || value != 0).ToList();
+                if (changed.Count == 0) { continue; }
 
-            foreach (string name in changed) { parameters.SetValue(name, 0, RegistryValueKind.DWord); }
-            log.Write($"питание USB: экономия выключена у {target.Device}\\{target.Instance} ({string.Join(", ", changed)})");
+                using RegistryKey parameters = Registry.LocalMachine.CreateSubKey(path, writable: true);
+                foreach (string name in changed) { parameters.SetValue(name, 0, RegistryValueKind.DWord); }
+                log.Write($@"питание USB: экономия выключена у {target.Device}\{target.Instance} ({string.Join(", ", changed)})");
+            }
+            catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+            {
+                log.Write($@"питание USB: настройка {target.Device}\{target.Instance} не применена (0x{error.HResult:X8}: {error.Message})");
+            }
         }
     }
 

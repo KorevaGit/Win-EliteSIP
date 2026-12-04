@@ -39,6 +39,7 @@ public partial class App : Application, IDisposable
     private PanelWindow? _panelWindow;
     private TrayIcon? _tray;
     private SleepGuard? _sleepGuard;
+    private AudioGraphMonitor? _audioGraphMonitor;
     private DispatcherTimer? _sleepPolicyTimer;
     private PhoneService? _phone;
     private IncomingCallPresenter? _incoming;
@@ -455,21 +456,23 @@ public partial class App : Application, IDisposable
         _panelWindow.AllowsClosing = !_tray.IsAdded;
         Mark("значок");
 
+        _audioGraphMonitor = new AudioGraphMonitor(Log);
         _sleepGuard = new SleepGuard(Log);
         void UpdateSleepPolicy()
         {
             var policy = _settings.Panel.Mode == PanelMode.Managed ? _settings.Panel.SleepPolicy : null;
-            bool hold = policy is { IsValid: true }
+            bool hold = model.IsInCall || (policy is { IsValid: true }
                 ? policy.ShouldHold(model.IsOfflineByChoice, model.Registration == RegistrationState.Registered,
                     TimeOnly.FromDateTime(DateTime.Now))
-                : !model.IsOfflineByChoice;
+                : !model.IsOfflineByChoice);
             _sleepGuard?.Update(hold);
         }
 
         UpdateSleepPolicy();
         model.PropertyChanged += (_, change) =>
         {
-            if (change.PropertyName is nameof(PanelViewModel.IsOfflineByChoice) or nameof(PanelViewModel.Registration))
+            if (change.PropertyName is nameof(PanelViewModel.IsOfflineByChoice) or nameof(PanelViewModel.Registration)
+                or nameof(PanelViewModel.IsInCall))
             {
                 UpdateSleepPolicy();
             }
@@ -541,7 +544,7 @@ public partial class App : Application, IDisposable
                     Reconnect(pending);
                 }
 
-                _updates?.Offer();
+                _updates?.OfferAfterCall();
             }
         };
 
@@ -1815,6 +1818,7 @@ public partial class App : Application, IDisposable
         _tray = null;
 
         _sleepPolicyTimer?.Stop();
+        _audioGraphMonitor?.Dispose();
         _sleepGuard?.Dispose();
         _sleepGuard = null;
 

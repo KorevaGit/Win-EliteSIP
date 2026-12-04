@@ -643,8 +643,8 @@ public sealed class PhoneService : IDisposable
         var audio = AudioConfiguration();
 
         _bus = new VoiceAudioBus(
-            new WasapiVoiceAudioEngine(audio),
-            settings => new WasapiVoiceAudioEngine(settings),
+            new WasapiVoiceAudioEngine(audio, _log),
+            settings => new WasapiVoiceAudioEngine(settings, _log),
             startDeadline: CallAudioStartDeadline);
 
         _lines = new LineController(new SipUserAgentSignaling(_agent), _log)
@@ -2319,7 +2319,9 @@ public sealed class PhoneService : IDisposable
             + $"кодек {negotiated.Codec}, пакет {negotiated.PacketTimeMilliseconds} мс, {negotiated.Direction.AttributeName()}");
         var session = new MediaSession(negotiated, reservation, _bus!, AudioConfiguration())
         {
-            OnDiagnostic = message => _log($"медиа: {message}"),
+            OnDiagnostic = message => _log(message.StartsWith("WASAPI ", StringComparison.Ordinal)
+                ? $"медиа: {message}, Call-ID {callId}"
+                : $"медиа: {message}"),
             OnTransportFailure = reason =>
             {
                 _log($"транспорт медиа: {reason}");

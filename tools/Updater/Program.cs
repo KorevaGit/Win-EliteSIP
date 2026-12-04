@@ -217,6 +217,11 @@ async Task<int> RunAsync()
     Directory.CreateDirectory(Paths.TrustedUpdates);
     await File.WriteAllBytesAsync(trusted, payload).ConfigureAwait(false);
 
+    if (!await WaitForClientExitAsync(pending).ConfigureAwait(false))
+    {
+        return 0;
+    }
+
     // Отметка помечается обработанной до установки, а не после. Установка
     // заменяет файлы под нами и может кончиться чем угодно, вплоть до
     // перезагрузки; необработанная отметка означала бы установку по кругу каждые
@@ -256,6 +261,13 @@ async Task<int> RunAsync()
     {
         TryDelete(Paths.RelaunchMarker);
         TryDelete(Paths.LaunchAfterInstall);
+        if (pending?.ReadyRequest is not null && !IsAppRunning())
+        {
+            var exe = Path.Combine(AppContext.BaseDirectory, "EliteSIP.App.exe");
+            bool restarted = UserSession.TryStartInActiveSession(exe, out var reason);
+            log.Write(restarted ? "передача установки не удалась; софтфон поднят"
+                : $"передача установки не удалась; софтфон не поднят ({reason})");
+        }
         return 1;
     }
 
@@ -291,6 +303,34 @@ bool IsInstalledReleaseStuck()
     }
 
     return true;
+}
+
+async Task<bool> WaitForClientExitAsync(Consent? consent)
+{
+    if (consent?.ReadyRequest is not { } request)
+    {
+        return !IsAppRunning();
+    }
+
+    var stamp = consent.Value;
+    if (DateTime.UtcNow - stamp.WrittenUtc >= TimeSpan.FromMinutes(12)) { return false; }
+    var readyPath = Path.Combine(Paths.TrustedUpdates, "install-ready");
+    await File.WriteAllTextAsync(readyPath, request).ConfigureAwait(false);
+    try
+    {
+        var wait = Stopwatch.StartNew();
+        while (wait.Elapsed < TimeSpan.FromMinutes(1)
+            && DateTime.UtcNow - stamp.WrittenUtc < TimeSpan.FromMinutes(12)
+            && Request.Read(Paths.Request) == stamp)
+        {
+            if (!IsAppRunning()) { return true; }
+            await Task.Delay(TimeSpan.FromMilliseconds(500)).ConfigureAwait(false);
+        }
+
+        log.Write("установка отложена: софтфон не освободился или согласие изменилось");
+        return false;
+    }
+    finally { TryDelete(readyPath); }
 }
 
 /// <summary>Запущен ли софтфон хоть в каком-то сеансе.</summary>

@@ -369,10 +369,18 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
     private WorkerFailure? _workerFailure;
     internal Action? BuildOverride { get; init; }
 
+    private readonly Action<string>? _lifecycleLog;
+
     public WasapiVoiceAudioEngine(VoiceAudioConfiguration configuration)
+        : this(configuration, null)
+    {
+    }
+
+    public WasapiVoiceAudioEngine(VoiceAudioConfiguration configuration, Action<string>? lifecycleLog)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         _configuration = configuration;
+        _lifecycleLog = lifecycleLog;
     }
 
     /// <inheritdoc/>
@@ -966,6 +974,7 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
         if (_teardownPending) { throw new VoiceAudioException("аудиопотоки предыдущего тракта ещё работают"); }
         if (BuildOverride is { } build) { build(); return; }
         Volatile.Write(ref _workerFailure, null);
+        using var trace = new AudioOperationTrace(Handlers.Diagnostic ?? _lifecycleLog, $"Build вход={_configuration.InputDeviceId ?? "default"} выход={_configuration.OutputDeviceId ?? "default"}", "выбор выхода");
         // Вывод первым: по нему выбирается запасной микрофон — той же карты.
         _outputDevice = OpenDevice(_configuration.OutputDeviceId, AudioDeviceDirection.Render);
         if (_outputDevice is null)
@@ -974,10 +983,13 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
         }
         _outputDeviceName = _outputDevice.FriendlyName;
         _echoFree = AudioDeviceCatalog.IsEchoFree(_outputDevice);
+        trace.Stage = "активация выхода";
         _renderClient = _outputDevice.CreateAudioClient();
+        trace.Stage = "параметры выхода";
         _renderClient.SetClientProperties(AudioStreamCategory.Communications, AudioClientStreamOptions.None);
         _renderFormat = _renderClient.MixFormat;
-        OpenCaptureForBuild(_renderFormat);
+        OpenCaptureForBuild(_renderFormat, trace);
+        trace.Stage = "подготовка обработки";
 
         // Привязка запоминается до открытия потоков: по ней фильтруются
         // уведомления, а прийти они могут уже в следующую миллисекунду.
@@ -1046,6 +1058,7 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
         _rateController = new PlaybackRateController(targetFill, _renderFormat.SampleRate);
         _drift.Reset();
 
+        trace.Stage = "Initialize выхода";
         _renderClient.Initialize(
             AudioClientShareMode.Shared,
             AudioClientStreamFlags.EventCallback,
@@ -1056,6 +1069,7 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
 
         // Эффекты известны только у инициализированного клиента — поэтому
         // здесь, а не при выборе устройства. Пишется ниже, вместе с именами.
+        trace.Stage = "проверка эффектов и задержки";
         string systemProcessing = _captureClient is null ? "микрофон недоступен: только приём"
             : _captureMode + "; " + CaptureEffects.Describe(
                 _captureClient, ownEcho: !_echoFree, ownNoise: _configuration.NoiseSuppression);
@@ -1063,6 +1077,7 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
         _latencyFrames = (int)(((_captureClient?.StreamLatency ?? 0) + _renderClient.StreamLatency)
             / 10_000_000.0 * processingRate);
 
+        trace.Stage = "настройка событий WASAPI";
         _captureReady = _captureClient is null || _capturePolling ? null : new EventWaitHandle(false, EventResetMode.AutoReset);
         _renderReady = new EventWaitHandle(false, EventResetMode.AutoReset);
         if (_captureReady is not null) { _captureClient!.SetEventHandle(_captureReady.SafeWaitHandle.DangerousGetHandle()); }
@@ -1079,6 +1094,7 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
         _uptime.Restart();
         if (_captureClient is not null)
         {
+            trace.Stage = "Start входа";
             try { _captureClient.Start(); }
             catch (Exception error) when (error is COMException or InvalidOperationException)
             {
@@ -1086,7 +1102,9 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
                 Volatile.Write(ref _binding, _binding with { ActiveInputId = null });
             }
         }
+        trace.Stage = "Start выхода";
         _renderClient.Start();
+        trace.Stage = "запуск потоков и публикация маршрута";
 
         // Приоритет выше обычного: пропущенное пробуждение — это потерянный
         // звук. Реального времени не просим: под ним ошибка в цикле вешает
@@ -1126,7 +1144,7 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
     }
 
     [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(_captureFormat))]
-    private void OpenCaptureForBuild(WaveFormat renderFormat)
+    private void OpenCaptureForBuild(WaveFormat renderFormat, AudioOperationTrace trace)
     {
         _awaitingCaptureAfterStall = false;
         _inputDeviceId = _inputDeviceName = null;
@@ -1134,6 +1152,7 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
         _captureFormat = WaveFormat.CreateIeeeFloatWaveFormat(renderFormat.SampleRate, 1);
         try
         {
+            trace.Stage = "выбор входа";
             _inputDevice = OpenInput();
             if (_inputDevice is null) { DropCapture("нет микрофона"); return; }
             _inputDeviceId = _inputDevice.ID;
@@ -1141,11 +1160,14 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
             var transport = AudioDeviceCatalog.TransportOf(_inputDevice);
             _inputIsHeadset = AudioDeviceCatalog.IsHeadsetPair(transport, _inputDeviceName,
                 AudioDeviceCatalog.TransportOf(_outputDevice!), _outputDeviceName);
+            trace.Stage = "активация входа";
             _captureClient = _inputDevice.CreateAudioClient();
             _capturePolling = PollingInputs.ContainsKey(_inputDeviceId);
+            trace.Stage = "настройка входа";
             _captureMode = OpenCaptureMode(_captureClient, _inputDevice, transport);
             if (_capturePolling) { _captureMode += "; опрос по таймеру"; }
             _captureFormat = _captureClient.MixFormat;
+            trace.Stage = "Initialize входа";
             _captureClient.Initialize(AudioClientShareMode.Shared,
                 _capturePolling ? AudioClientStreamFlags.None : AudioClientStreamFlags.EventCallback,
                 _captureClient.DefaultDevicePeriod, 0, _captureFormat, Guid.Empty);
@@ -1199,8 +1221,14 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
         _stop?.Cancel();
 
         Thread?[] threads = [_captureThread, _renderThread, _feedThread];
+        using var trace = new AudioOperationTrace(Handlers.Diagnostic ?? _lifecycleLog, "Teardown", "остановка потоков");
         var joined = true;
-        foreach (var thread in threads) { joined &= JoinThread(thread); }
+        foreach (var thread in threads)
+        {
+            if (thread is null) { continue; }
+            trace.Stage = $"Join {thread.Name}";
+            joined &= JoinThread(thread);
+        }
         if (!joined)
         {
             _teardownPending = true;
@@ -1219,6 +1247,7 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
             });
             return;
         }
+        trace.Stage = "освобождение ресурсов";
         ReleaseResources();
     }
 
@@ -1226,8 +1255,11 @@ public sealed class WasapiVoiceAudioEngine : IVoiceAudioEngine
     {
         _captureThread = _renderThread = _feedThread = null;
 
+        using var trace = new AudioOperationTrace(Handlers.Diagnostic ?? _lifecycleLog, "ReleaseResources", "Stop входа");
         StopClient(_captureClient);
+        trace.Stage = "Stop выхода";
         StopClient(_renderClient);
+        trace.Stage = "освобождение клиентов и устройств";
 
         _captureClient?.Dispose();
         _renderClient?.Dispose();

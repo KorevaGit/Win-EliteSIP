@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -93,6 +94,7 @@ internal sealed class UpdateService : IDisposable
     private readonly Action<string> _log;
     private readonly MaintenanceSettings _schedule;
 
+    private readonly DispatcherTimer _handoff = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _cycle = new();
     private readonly DispatcherTimer _reminder = new() { Interval = ReminderInterval };
 
@@ -122,6 +124,7 @@ internal sealed class UpdateService : IDisposable
 
         _cycle.Tick += async (_, _) => await TickAsync().ConfigureAwait(true);
         _reminder.Tick += (_, _) => Offer();
+        _handoff.Tick += (_, _) => CheckInstallerReady();
     }
 
     /// <summary>Версия, которая скачана и ждёт решения. <c>null</c> — не ждёт ничего.</summary>
@@ -222,6 +225,15 @@ internal sealed class UpdateService : IDisposable
         await CheckAsync(userInitiated: true).ConfigureAwait(true);
     }
 
+    private static readonly TimeSpan QuietAfterCall = TimeSpan.FromSeconds(15);
+    private long? _callEndedAt;
+
+    internal void OfferAfterCall()
+    {
+        _callEndedAt = Stopwatch.GetTimestamp();
+        if (ReadyVersion is not null) { ScheduleOffer(QuietAfterCall); }
+    }
+
     /// <summary>
     /// Показать предложение, если есть что предлагать и можно сейчас.
     /// </summary>
@@ -253,6 +265,14 @@ internal sealed class UpdateService : IDisposable
         if (_isBusy())
         {
             ScheduleOffer(TimeSpan.FromSeconds(5));
+            return;
+        }
+
+        if (!userInitiated && _callEndedAt is { } ended
+            && QuietAfterCall - Stopwatch.GetElapsedTime(ended) is var quietRemaining
+            && quietRemaining > TimeSpan.Zero)
+        {
+            ScheduleOffer(quietRemaining);
             return;
         }
 
@@ -326,52 +346,52 @@ internal sealed class UpdateService : IDisposable
 
     public void Dispose()
     {
+        _handoff.Stop();
         _cycle.Stop();
         _reminder.Stop();
     }
 
-    /// <summary>
-    /// Передаёт обновление обновляльщику.
-    /// </summary>
-    ///
-    /// <remarks>
-    /// Прежде здесь запускался установщик. Под политикой заказчика так нельзя:
-    /// скачанный файл лежит в каталоге, откуда запуск запрещён, а ставить надо
-    /// в <c>Program Files</c>, куда оператор не пишет. Установку делает
-    /// <c>EliteSIP.Updater</c> от SYSTEM — см. <see cref="UpdateHandoff"/>.
-    ///
-    /// <b>Уходим с дороги только если задачу удалось разбудить.</b> Иначе она
-    /// проснётся сама в течение десяти минут, и всё это время оператор сидел бы
-    /// без телефона неизвестно почему. Пусть лучше нас закроет установщик:
-    /// брошенная регистрация переживёт себя минуту-другую, а вот десять минут
-    /// тишины оператор объяснить не сможет.
-    /// </remarks>
+    private string? _installRequest;
+    private long _installRequestedAt;
+
     private bool Install()
     {
-        if (ReadyVersion is not { } version)
+        if (ReadyVersion is not { } version || UpdateHandoff.Request(version, _log) is not { } request)
         {
             return false;
         }
 
-        if (!UpdateHandoff.Request(version, _log))
-        {
-            return false;
-        }
-
-        _log($"обновление {version} передано обновляльщику");
-
-        if (UpdateHandoff.Trigger(_log))
-        {
-            PrepareForRestart?.Invoke();
-        }
-        else
-        {
-            LastResult = Resources.Strings.Get("UpdatesWaitingForTask");
-        }
-
-        // Согласие записано: даже если задачу не удалось разбудить, она
-        // проснётся сама, и спрашивать второй раз не о чем.
+        _installRequest = request;
+        _installRequestedAt = Stopwatch.GetTimestamp();
+        _log($"обновление {version} передано обновляльщику; ждём готовности установки");
+        LastResult = Resources.Strings.Get("UpdatesWaitingForTask");
+        _handoff.Start();
+        _ = Task.Run(() => UpdateHandoff.Trigger(_log));
         return true;
+    }
+
+    private void CheckInstallerReady()
+    {
+        if (Stopwatch.GetElapsedTime(_installRequestedAt) >= TimeSpan.FromMinutes(12))
+        {
+            _handoff.Stop();
+            _installRequest = null;
+            _isInstalling = false;
+            _log("установка не была готова за 12 минут; софтфон остаётся доступен");
+            _cycle.Start();
+            ScheduleOffer(ReminderInterval);
+            return;
+        }
+
+        if (_isBusy() || (_callEndedAt is { } ended && Stopwatch.GetElapsedTime(ended) < QuietAfterCall)
+            || _installRequest is not { } request || !UpdateHandoff.IsInstallerReady(request))
+        {
+            return;
+        }
+
+        _handoff.Stop();
+        _log("установщик готов; софтфон выходит после проверки занятости");
+        PrepareForRestart?.Invoke();
     }
 
     private async Task TickAsync()

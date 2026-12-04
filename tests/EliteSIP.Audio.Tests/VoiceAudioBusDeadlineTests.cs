@@ -9,6 +9,34 @@ public sealed class VoiceAudioBusDeadlineTests
     private static readonly TimeSpan Deadline = TimeSpan.FromMilliseconds(200);
 
     [Fact]
+    public void PendingStartsKeepBothRoutesProtectedUntilCleanup()
+    {
+        using var release = new ManualResetEventSlim();
+        var first = new FakeVoiceAudioEngine { BeforeStart = () => release.Wait() };
+        var second = new FakeVoiceAudioEngine { BeforeStart = () => release.Wait() };
+        var unused = new FakeVoiceAudioEngine();
+        int replacements = 0;
+        using var bus = new VoiceAudioBus(first, _ => replacements++ == 0 ? second : unused, startDeadline: Deadline);
+
+        void Claim(string input, string output) => bus.Claim(
+            AudioOwnerToken.New(),
+            new VoiceAudioConfiguration { InputDeviceId = input, OutputDeviceId = output },
+            new VoiceAudioHandlers());
+
+        try
+        {
+            Assert.Throws<VoiceAudioException>(() => Claim("capture-a", "render-a"));
+            Assert.Throws<VoiceAudioException>(() => Claim("CAPTURE-A", "different-render"));
+            Assert.Equal(0, second.StartCount);
+            Assert.Throws<VoiceAudioException>(() => Claim("capture-b", "render-b"));
+            Assert.Throws<VoiceAudioException>(() => Claim("different-capture", "render-a"));
+            Assert.Throws<VoiceAudioException>(() => Claim("different-capture", "render-b"));
+            Assert.Equal(0, unused.StartCount);
+        }
+        finally { release.Set(); }
+    }
+
+    [Fact]
     public async Task Зависший_подъём_отказывает_в_срок_а_следующие_сразу_и_не_ждут_его()
     {
         using var release = new ManualResetEventSlim();

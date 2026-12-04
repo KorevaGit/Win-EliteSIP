@@ -57,7 +57,9 @@ internal sealed class AudioRepairTrigger(Action<string> log, Func<DateTimeOffset
                 }
                 else if (report is not null)
                 {
+                    log("ремонт гарнитуры: планировщик принял запуск, ждём результат устройства");
                     outcome = await WaitForReportAsync(requestedAt).ConfigureAwait(false);
+                    log($"ремонт гарнитуры: результат задачи: {outcome}");
                 }
             }
             finally
@@ -111,9 +113,21 @@ internal sealed class AudioRepairTrigger(Action<string> log, Func<DateTimeOffset
 
             using var process = Process.Start(start);
             if (process is null) { return false; }
-            _ = process.StandardOutput.ReadToEndAsync();
-            _ = process.StandardError.ReadToEndAsync();
-            return process.WaitForExit(10_000) && process.ExitCode == 0;
+            var output = process.StandardOutput.ReadToEndAsync();
+            var errors = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(10_000))
+            {
+                log("ремонт гарнитуры: schtasks не ответил за 10 секунд");
+                return false;
+            }
+
+            if (process.ExitCode == 0) { return true; }
+            string details = string.Join(" ", new[] { errors, output }
+                .Where(task => task.IsCompletedSuccessfully)
+                .Select(task => task.Result.Trim())
+                .Where(detail => detail.Length > 0));
+            log($"ремонт гарнитуры: schtasks завершился с кодом {process.ExitCode}: {details}");
+            return false;
         }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException)
         {
