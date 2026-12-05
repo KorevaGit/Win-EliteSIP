@@ -45,133 +45,134 @@ public sealed class StartupAndUpdateTests
     public void Ранняя_заставка_учитывает_настройку_или_системную_тему(string? json, bool systemDark, string expected)
         => Assert.Equal(expected, StartupSplash.ResourceFor(json, systemDark));
 
-    [Fact]
-    public void Заметки_обновления_сохраняют_текст_и_разделяются_по_строкам()
-    {
-        var content = new UpdateOfferContent(new Version(0, 1, 86), new Version(0, 1, 87), "- First\r\n\r\n• Second\n<script>literal</script>");
-        Assert.Equal("EliteSIP 0.1.86 → 0.1.87", content.VersionTransition);
-        Assert.Equal(["First", "Second", "<script>literal</script>"], content.Changes);
-        Assert.Single(new UpdateOfferContent(new Version(0, 1, 86), new Version(0, 1, 87), " \r\n").Changes);
-    }
-
     [Theory]
     [InlineData(Appearance.Light)]
     [InlineData(Appearance.Dark)]
-    public void Длинные_заметки_прокручиваются_отдельно_от_действий(Appearance theme) => WpfHost.Run(() =>
+    public void UpdateCloudUsesProfileAsAnchor(Appearance theme) => WpfHost.Run(() =>
     {
         WpfHost.UseTheme(theme);
-        var notes = string.Join('\n', Enumerable.Repeat("A long release note about changes to the user interface and call handling.", 35));
-        var window = new UpdateOffer(new Version(0, 1, 86), new Version(0, 1, 87), notes, theme is Appearance.Dark);
-        var root = WpfHost.Layout(window, 508, double.PositiveInfinity);
-        var scroll = (ScrollViewer)window.FindName("NotesScroll");
-        Assert.True(scroll.ScrollableHeight > 0);
-        Assert.InRange(scroll.ActualHeight, 0, 224);
-        var buttons = Descendants(root).OfType<Button>().ToArray();
-        Assert.Contains(buttons, button => button.IsCancel);
-        Assert.Contains(buttons, button => button.IsDefault);
-        foreach (var button in buttons)
+        var window = new Panel.PanelWindow(new Panel.PanelViewModel { StatusLabel = "Рабочий профиль" });
+        var cloud = Assert.IsType<System.Windows.Controls.Primitives.Popup>(window.FindName("ProfileUpdatePopup"));
+        Assert.Same(window.FindName("ProfilePill"), cloud.PlacementTarget);
+        Assert.Equal(System.Windows.Controls.Primitives.PlacementMode.Custom, cloud.Placement);
+
+        window.SetUpdateOffer(new Version(1, 0, 14));
+        var title = Assert.IsType<TextBlock>(window.FindName("ProfileUpdateVersion"));
+        Assert.Contains("1.0.14", title.Text, StringComparison.Ordinal);
+
+        if (Environment.GetEnvironmentVariable("ELITESIP_UPDATE_SCREENSHOT") is { Length: > 0 } directory)
         {
-            Assert.True(button.TranslatePoint(default, root).Y >= scroll.TranslatePoint(default, root).Y + scroll.ActualHeight);
+            CaptureUpdateCloud(window, cloud, theme, System.IO.Path.Combine(directory, $"update-cloud-{theme.ToString().ToLowerInvariant()}.png"));
         }
+
+        Assert.False(cloud.IsOpen);
         window.Close();
     });
 
-    [Theory]
-    [InlineData(Appearance.Light)]
-    [InlineData(Appearance.Dark)]
-    public void Системная_рамка_показывает_содержимое_предложения(Appearance theme) => WpfHost.Run(() =>
+    private static void CaptureUpdateCloud(Panel.PanelWindow window,
+        System.Windows.Controls.Primitives.Popup cloud, Appearance theme, string destination)
     {
-        WpfHost.UseTheme(theme);
-        var window = new UpdateOffer(new Version(1, 0, 2), new Version(1, 0, 3), "- Исправление обновления", theme is Appearance.Dark);
-        try
+        var oldCulture = System.Globalization.CultureInfo.CurrentUICulture;
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
+        window.SetUpdateOffer(new Version(1, 0, 14));
+        var body = WpfHost.Layout(window, 340, 570);
+        var anchor = Assert.IsAssignableFrom<FrameworkElement>(cloud.PlacementTarget);
+        var bubble = Assert.IsAssignableFrom<FrameworkElement>(cloud.Child);
+        var buttons = Descendants(bubble).OfType<Button>().ToArray();
+        buttons[^1].Visibility = Visibility.Visible; // состояние при наведении
+        bubble.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        bubble.Arrange(new Rect(bubble.DesiredSize));
+        bubble.UpdateLayout();
+        Assert.InRange(bubble.ActualWidth, 140, 180);
+        var installLabel = Assert.IsType<TextBlock>(buttons[0].Content);
+        Assert.True(installLabel.ActualWidth >= installLabel.DesiredSize.Width);
+        Assert.InRange(buttons[0].ActualWidth, 76, 100);
+
+        var placement = Assert.Single(cloud.CustomPopupPlacementCallback!(bubble.RenderSize, anchor.RenderSize, default));
+        bubble.UpdateLayout();
+        var panelImage = new System.Windows.Media.Imaging.RenderTargetBitmap(340, 570, 96, 96, PixelFormats.Pbgra32);
+        panelImage.Render(body);
+        var bubbleImage = new System.Windows.Media.Imaging.RenderTargetBitmap(
+            (int)Math.Ceiling(bubble.ActualWidth), (int)Math.Ceiling(bubble.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        bubbleImage.Render(bubble);
+        Point position = anchor.TranslatePoint(default, body);
+        var visual = new DrawingVisual();
+        using (var drawing = visual.RenderOpen())
         {
-            window.UseNativeFrame();
-            window.ShowActivated = false;
-            window.WindowStartupLocation = WindowStartupLocation.Manual;
-            window.Left = -20000;
-            window.Top = -20000;
-            window.Show();
-            window.UpdateLayout();
-            var visuals = Descendants(window).ToArray();
-            Assert.Contains(visuals, visual => ReferenceEquals(visual, window.Content));
-            Assert.Contains(visuals.OfType<Button>(), button => button.IsDefault);
-            Assert.Contains(visuals.OfType<Button>(), button => button.IsCancel);
+            drawing.DrawRectangle(new SolidColorBrush(theme is Appearance.Dark ? Color.FromRgb(28, 32, 39) : Color.FromRgb(227, 233, 241)), null, new Rect(0, 0, 388, 370));
+            drawing.DrawImage(panelImage, new Rect(24, 66, 340, 570));
+            drawing.DrawImage(bubbleImage, new Rect(24 + position.X + placement.Point.X, 66 + position.Y + placement.Point.Y,
+                bubbleImage.Width, bubbleImage.Height));
         }
-        finally { window.Close(); }
-    });
+        var image = new System.Windows.Media.Imaging.RenderTargetBitmap(388, 370, 96, 96, PixelFormats.Pbgra32);
+        image.Render(visual);
+        var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+        using var output = System.IO.File.Create(destination);
+        png.Save(output);
+        System.Globalization.CultureInfo.CurrentUICulture = oldCulture;
+    }
 
     [Fact]
-    public void Отложенное_обновление_не_показывается_снова_без_явного_запроса() => WpfHost.Run(() =>
+    public void DismissingUpdateHidesItForOneHour() => WpfHost.Run(() =>
     {
         var schedule = new EliteSIP.App.Settings.MaintenanceSettings();
-        bool busy = true;
-        int offers = 0;
-        UpdateService Create()
-        {
-            var service = new UpdateService(() => busy, _ => { }, () => { }, _ => { }, schedule);
-            WpfHost.SetPrivate(service, nameof(UpdateService.ReadyVersion), new Version(1, 2, 3));
-            typeof(UpdateService).GetField("_readyInstaller", System.Reflection.BindingFlags.Instance
-                | System.Reflection.BindingFlags.NonPublic)!.SetValue(service, "staged.exe");
-            service.AskToInstall = _ => { offers++; return false; };
-            return service;
-        }
+        using var updates = ReadyUpdate(() => false, schedule);
+        Version? visible = null;
+        updates.ShowOffer = version => visible = version;
+        updates.Offer();
+        Assert.NotNull(visible);
 
-        using (var updates = Create())
-        {
-            updates.Offer(userInitiated: true);
-            Assert.Equal(0, offers);
-            busy = false;
-            updates.Offer();
-            Assert.Equal(1, offers);
-        }
+        updates.DismissOffer();
+        Assert.Null(visible);
+        Assert.InRange(schedule.UpdateDeferredUntil!.Value - DateTimeOffset.UtcNow,
+            TimeSpan.FromMinutes(59), TimeSpan.FromHours(1));
+        updates.Offer();
+        Assert.Null(visible);
 
-        using var restarted = Create();
-        restarted.Offer();
-        Assert.Equal(1, offers);
-        restarted.Offer(userInitiated: true);
-        Assert.Equal(2, offers);
+        schedule.UpdateDeferredUntil = DateTimeOffset.UtcNow.AddSeconds(-1);
+        updates.Offer();
+        Assert.NotNull(visible);
     });
 
     [Fact]
-    public void Incoming_call_interrupts_offer_without_deferring_for_four_hours() => WpfHost.Run(() =>
+    public void IncomingCallHidesUpdateWithoutSnoozingIt() => WpfHost.Run(() =>
     {
         var schedule = new EliteSIP.App.Settings.MaintenanceSettings();
         bool busy = false;
-        int offers = 0;
-        using var updates = new UpdateService(() => busy, _ => { }, () => { }, _ => { }, schedule);
-        WpfHost.SetPrivate(updates, nameof(UpdateService.ReadyVersion), new Version(1, 2, 3));
-        typeof(UpdateService).GetField("_readyInstaller", System.Reflection.BindingFlags.Instance
-            | System.Reflection.BindingFlags.NonPublic)!.SetValue(updates, "staged.exe");
-        updates.AskToInstall = _ =>
-        {
-            offers++;
-            busy = true;
-            return false;
-        };
-
+        using var updates = ReadyUpdate(() => busy, schedule);
+        Version? visible = null;
+        updates.ShowOffer = version => visible = version;
         updates.Offer();
+        Assert.NotNull(visible);
+
+        updates.HideOfferForCall();
+        busy = true;
+        updates.Offer();
+        Assert.Null(visible);
         Assert.Null(schedule.UpdateDeferredUntil);
         busy = false;
         updates.Offer();
-        Assert.Equal(2, offers);
+        Assert.NotNull(visible);
     });
 
     [Fact]
-    public void Automatic_offer_waits_after_a_call_but_manual_offer_is_available() => WpfHost.Run(() =>
+    public void AutomaticOfferWaitsAfterCall() => WpfHost.Run(() =>
     {
-        int offers = 0;
-        using var updates = new UpdateService(() => false, _ => { }, () => { }, _ => { });
+        using var updates = ReadyUpdate(() => false);
+        updates.ShowOffer = version => Assert.Null(version);
         updates.OfferAfterCall();
-        WpfHost.SetPrivate(updates, nameof(UpdateService.ReadyVersion), new Version(1, 2, 3));
-        typeof(UpdateService).GetField("_readyInstaller", System.Reflection.BindingFlags.Instance
-            | System.Reflection.BindingFlags.NonPublic)!.SetValue(updates, "staged.exe");
-        updates.AskToInstall = _ => { offers++; return false; };
-
         updates.Offer();
-        Assert.Equal(0, offers);
-        updates.Offer(userInitiated: true);
-        Assert.Equal(1, offers);
     });
+
+    private static UpdateService ReadyUpdate(Func<bool> busy, EliteSIP.App.Settings.MaintenanceSettings? schedule = null)
+    {
+        var service = new UpdateService(busy, _ => { }, () => { }, _ => { }, schedule);
+        WpfHost.SetPrivate(service, nameof(UpdateService.ReadyVersion), new Version(1, 2, 3));
+        typeof(UpdateService).GetField("_readyInstaller", System.Reflection.BindingFlags.Instance
+            | System.Reflection.BindingFlags.NonPublic)!.SetValue(service, "staged.exe");
+        return service;
+    }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
     {

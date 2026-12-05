@@ -65,12 +65,22 @@ internal static class CallProbe
     /// <summary>Общий тракт разговора — тот же, что будет у приложения.</summary>
     private static VoiceAudioBus MakeBus()
     {
-        VoiceAudioConfiguration configuration = new();
         static IVoiceAudioEngine Open(VoiceAudioConfiguration settings) => WmmeVoiceAudioEngine.IsSelected
             ? new WmmeVoiceAudioEngine(settings)
             : new WasapiVoiceAudioEngine(settings);
-        return new VoiceAudioBus(Open(configuration), Open);
+        return new VoiceAudioBus(Open(ProbeAudio()), Open);
     }
+
+    private static VoiceAudioConfiguration ProbeAudio() => new()
+    {
+            PlaybackVolume = Environment.GetEnvironmentVariable("ELITESIP_PROBE_VOLUME") switch
+            {
+                "0" => 0,
+                "200" => 2,
+                _ => 1,
+            },
+            NoiseSuppression = Environment.GetEnvironmentVariable("ELITESIP_PROBE_NOISE") != "off",
+    };
 
     private static async Task<bool> PlaceAsync(
         SipUserAgent agent,
@@ -218,7 +228,7 @@ internal static class CallProbe
                     + $"{negotiated.PacketTimeMilliseconds.ToString(CultureInfo.InvariantCulture)} мс на пакет, "
                     + $"направление {negotiated.Direction}");
 
-            MediaSession session = new(negotiated, reservation, bus);
+            MediaSession session = new(negotiated, reservation, bus, ProbeAudio());
             session.OnDiagnostic = message => Console.WriteLine($"   медиа: {message}");
             session.OnTransportFailure = reason => Console.WriteLine($"   [x] транспорт медиа: {reason}");
             session.OnAudioEvent = value => Console.WriteLine($"   тракт: {value}");

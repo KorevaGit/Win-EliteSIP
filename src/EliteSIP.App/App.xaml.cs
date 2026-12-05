@@ -29,7 +29,6 @@ public partial class App : Application, IDisposable
     private WindowBackgroundService? _background;
     private AppSettings? _settings;
     private SettingsWindow? _settingsWindow;
-    private UpdateOffer? _updateOffer;
     private RuntimeDiagnostics? _runtimeDiagnostics;
     private CallHistoryWindow? _historyWindow;
     private CallHistoryStore? _history;
@@ -40,6 +39,7 @@ public partial class App : Application, IDisposable
     private TrayIcon? _tray;
     private SleepGuard? _sleepGuard;
     private AudioGraphMonitor? _audioGraphMonitor;
+    private CallGuardProcessMonitor? _callGuardProcesses;
     private DispatcherTimer? _sleepPolicyTimer;
     private PhoneService? _phone;
     private IncomingCallPresenter? _incoming;
@@ -157,6 +157,23 @@ public partial class App : Application, IDisposable
 
         // Вторая копия только будит первую и выходит: две копии пишут один файл
         // настроек и теряют правки администратора молча.
+        const string restartPrefix = "--restart-after=";
+        if (e.Args.FirstOrDefault(arg => arg.StartsWith(restartPrefix, StringComparison.Ordinal)) is { } restart &&
+            int.TryParse(restart.AsSpan(restartPrefix.Length), out int previousPid) &&
+            previousPid != Environment.ProcessId)
+        {
+            try
+            {
+                using var previous = System.Diagnostics.Process.GetProcessById(previousPid);
+                if (!previous.WaitForExit(15000))
+                {
+                    Shutdown();
+                    return;
+                }
+            }
+            catch (ArgumentException) { }
+        }
+
         _instance = SingleInstance.Claim();
         if (_instance is null)
         {
@@ -266,10 +283,13 @@ public partial class App : Application, IDisposable
 
         // Окно входящего вызова вместе с защитой от автокликеров (W9). Мигает
         // при этом кнопка панели в панели задач — своей у карточки вызова нет.
+        _callGuardProcesses = new CallGuardProcessMonitor(() =>
+            _settings.Panel.IsManaged && _settings.IncomingCall.IsEnabled && _settings.IncomingCall.ObserveAutomationProcesses, Log);
         _incoming = new IncomingCallPresenter(
             Log,
             () => _panelWindow is null ? 0 : new WindowInteropHelper(_panelWindow).Handle)
         {
+            SyntheticAttempt = _callGuardProcesses.OnSyntheticAttempt,
             RestorePlacement = () => _settings.IncomingPlacement.Origin,
             SavePlacement = origin => _settings.IncomingPlacement.Origin = origin,
         };
@@ -283,7 +303,11 @@ public partial class App : Application, IDisposable
                 Volatile.Read(ref _logFile)?.WriteSipTrace(outgoing, data);
             }
         };
-        _phone.IncomingOffered = () => _updateOffer?.Close();
+        _phone.IncomingOffered = () =>
+        {
+            if (Dispatcher.CheckAccess()) { _updates?.HideOfferForCall(); }
+            else { _ = Dispatcher.BeginInvoke(() => _updates?.HideOfferForCall()); }
+        };
         _phone.Answered = () => Dispatcher.BeginInvoke(ShowPanel);
         _phone.RecoverConnection = () => Reconnect("канал закрыт");
         _phone.HeadsetAttention = on =>
@@ -499,6 +523,7 @@ public partial class App : Application, IDisposable
             // предустановка — адрес АТС. Без этого новый номер начинал бы
             // работать только после перезапуска (так было в macOS 0.1.50).
             Reregister = Reconnect,
+            AudioRestartRequested = ScheduleAudioRestart,
             AnnounceNumber = number => model.Notice = Strings.Format("PanelNumberChanged", number),
             BuildSupportArchive = destination => BuildSupportArchiveAsync(destination),
         };
@@ -510,6 +535,8 @@ public partial class App : Application, IDisposable
         // минут пачкой на канал. Как на macOS с 0.1.60.
         ClientEventLog.Shared.Start(() => _settings!, Log);
         ClientEventLog.Shared.BeginSession();
+        var audioMode = EliteSIP.Audio.WmmeVoiceAudioEngine.IsSelected ? "WMME" : "WASAPI";
+        ClientEventLog.Shared.Record(ClientEventLog.Kind.AudioBackend, ClientEventLog.Level.Info, audioMode);
         ReportConfirmedUpdate();
 
         // Линия обновлений (W12). Будильник у неё общий с предустановками: канал
@@ -523,11 +550,13 @@ public partial class App : Application, IDisposable
             log: Log,
             schedule: _settings.Maintenance)
         {
-            AskToInstall = AskToInstallUpdate,
+            ShowOffer = _panelWindow.SetUpdateOffer,
             PrepareForRestart = PrepareForUpdateRestart,
         };
 
-        _updates.Start();
+        _panelWindow.InstallUpdate = _updates.InstallNow;
+        _panelWindow.DismissUpdate = _updates.DismissOffer;
+        _updates.Start(installStaged: !e.Args.Contains("--after-setup"));
         Mark("обновления");
 
         // Помеха ушла — доложить отложенное. Разговор кончился виден по той же
@@ -873,6 +902,7 @@ public partial class App : Application, IDisposable
 
         _settingsWindow = new SettingsWindow(settings, _appearance!, _phone!.Sounds);
         _settingsWindow.AdministrationRequested += ShowAdministration;
+        _settingsWindow.RestartRequested += Restart;
 
         // Машину увели в оффлайн из «Управления» или вернули в онлайн, пока
         // настройки открыты, — кнопка и строка «Связь» обязаны это показать.
@@ -1298,14 +1328,57 @@ public partial class App : Application, IDisposable
     }
 
     /// <summary>Перезапуск: новый процесс поднимается, этот закрывается.</summary>
+    private System.Windows.Threading.DispatcherTimer? _audioRestartTimer;
+    private bool _restarting;
+
+    private void ScheduleAudioRestart()
+    {
+        if (_audioRestartTimer is not null) { return; }
+        _audioRestartTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(1),
+        };
+        _audioRestartTimer.Tick += (_, _) =>
+        {
+            if (_phone?.BlocksUpdateOffer == true || _panel?.IsInCall == true ||
+                _administrationWindow is { IsLoaded: true })
+            {
+                return;
+            }
+
+            _audioRestartTimer.Stop();
+            _audioRestartTimer = null;
+            if (_settings?.Panel.SelectedAudioBackend != EliteSIP.Audio.WmmeVoiceAudioEngine.ManagedBackend)
+            {
+                Restart();
+            }
+        };
+        _audioRestartTimer.Start();
+    }
+
     private void Restart()
     {
-        if (Environment.ProcessPath is { } executable)
+        if (_restarting || Environment.ProcessPath is not { } executable) { return; }
+
+        try
         {
-            System.Diagnostics.Process.Start(executable);
+            _settings?.Save();
+            var start = new System.Diagnostics.ProcessStartInfo(executable);
+            start.ArgumentList.Add($"--restart-after={Environment.ProcessId}");
+            if (Environment.GetCommandLineArgs().Contains("--after-setup"))
+            {
+                start.ArgumentList.Add("--after-setup");
+            }
+            using var next = System.Diagnostics.Process.Start(start);
+        }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            Log($"перезапуск не выполнен: {error.Message}");
+            return;
         }
 
-        Shutdown();
+        _restarting = true;
+        Quit();
     }
 
     /// <summary>Показывает панель или прячет её.</summary>
@@ -1406,55 +1479,6 @@ public partial class App : Application, IDisposable
         // без этого она поднимается за тем окном, из которого её позвали, и
         // выглядит не открывшейся.
         if (PanelToggle.Toggle(_panelWindow)) { Mark("панель"); }
-    }
-
-    /// <summary>
-    /// Предложение обновиться: две кнопки и ничего больше.
-    /// </summary>
-    ///
-    /// <remarks>
-    /// Кнопки «Пропустить эту версию» здесь нет и не будет — это решение
-    /// оригинала, перенесённое как есть. Отложить можно сколько угодно раз, а
-    /// пропустить версию нельзя вовсе: рабочее место, оставшееся на старой
-    /// сборке навсегда, — это то, ради чего линия обновлений и заведена.
-    ///
-    /// Файл к этому моменту уже скачан и проверен, поэтому «Обновить» выглядит
-    /// мгновенным: оно ничего не начинает, а завершает.
-    /// </remarks>
-    private bool AskToInstallUpdate(Version version)
-    {
-        // Владелец — окно, которое сейчас перед глазами, а не всегда панель.
-        //
-        // Прежде вопрос вешался на панель безусловно. Спрятанная в трей или
-        // свёрнутая панель уносила его с собой, а под открытыми настройками он
-        // оказывался позади: оператор видел его, только вернувшись на экран
-        // звонка. Спрятанная панель сначала показывается — вопрос об
-        // обновлении телефона задаётся из окна телефона.
-        //
-        // 30 сентября 2026: и владелец выбирался «активное окно, иначе панель».
-        // Нажали «Проверить» в настройках, пока шла закачка, фокус ушёл — и
-        // вопрос вешался на панель, лежащую под окном настроек: оператор его не
-        // видел, пока сам не возвращался на экран звонка. Теперь панель всегда
-        // выводится наверх — поверх настроек и «Управления», оба не модальные, —
-        // и вопрос задаётся из неё.
-        ShowPanel();
-        var owner = _panelWindow;
-
-        var offer = new UpdateOffer(_updates!.Installed, version, _updates.ReadyNotes, _appearance!.IsDark);
-        if (owner is { IsLoaded: true }) { offer.Owner = owner; }
-        else { offer.WindowStartupLocation = WindowStartupLocation.CenterScreen; }
-        offer.ContentRendered += (_, _) => Log($"предложение обновления {version} показано");
-        _updateOffer = offer;
-        try
-        {
-            var accepted = offer.ShowDialog() is true;
-            Log($"предложение обновления {version} закрыто; подтверждено={accepted}");
-            return accepted;
-        }
-        finally
-        {
-            _updateOffer = null;
-        }
     }
 
     /// <summary>
@@ -1819,6 +1843,7 @@ public partial class App : Application, IDisposable
 
         _sleepPolicyTimer?.Stop();
         _audioGraphMonitor?.Dispose();
+        _callGuardProcesses?.Dispose();
         _sleepGuard?.Dispose();
         _sleepGuard = null;
 

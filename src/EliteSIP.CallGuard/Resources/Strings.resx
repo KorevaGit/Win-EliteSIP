@@ -60,12 +60,12 @@
     <value>Wrong button</value>
   </data>
   <data name="RefusalNoCursorMovement" xml:space="preserve">
-    <value>Move the pointer to the window</value>
+    <value>Click not recognized. Move the mouse.</value>
   </data>
   <data name="RefusalSynthetic" xml:space="preserve">
-    <value>Click not accepted</value>
+    <value>Click not recognized. Move the mouse.</value>
   </data>
   <data name="RefusalTrackingUnavailable" xml:space="preserve">
-    <value>Answer blocked: mouse input not verified</value>
+    <value>Click not recognized. Move the mouse.</value>
   </data>
 </root>

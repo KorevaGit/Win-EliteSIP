@@ -95,6 +95,9 @@ public sealed record ManagedFields
     /// в приложении это настройка входящих, а не часть политики защиты.
     /// </summary>
     public bool? MasksMobileNumbers { get; init; }
+    public string? AudioBackend { get; init; }
+    public string? Wallpaper { get; init; }
+
     public bool AutoHoldOnAudioFailure { get; init; }
 
     // MARK: - Блоки
@@ -159,6 +162,8 @@ public sealed record ManagedFields
     /// </remarks>
     public sealed record CallGuard
     {
+        public bool ObserveAutomationProcesses { get; init; }
+
         public bool? IsEnabled { get; init; }
 
         public bool? IsRandomPositionEnabled { get; init; }
@@ -269,6 +274,8 @@ public sealed record ManagedFields
                 AutoAnswer = Text(root, "autoAnswer"),
                 AutoAnswerNumbers = TextList(root, "autoAnswerNumbers"),
                 MasksMobileNumbers = Flag(root, "masksMobileNumbers"),
+                AudioBackend = DesktopPolicy.ValidBackend(Text(root, "audioBackend")),
+                Wallpaper = DesktopPolicy.ValidWallpaper(Text(root, "wallpaper")),
                 AutoHoldOnAudioFailure = Flag(root, "autoHoldOnAudioFailure") == true,
             };
         }

@@ -41,6 +41,7 @@ internal static class PresetApply
         ArgumentNullException.ThrowIfNull(fields);
 
         ApplyDtmf(settings, fields.Dtmf);
+        settings.IncomingCall.ObserveAutomationProcesses = fields.IncomingCall?.ObserveAutomationProcesses == true;
         ApplyIncomingCall(settings, fields.IncomingCall);
         ApplyConference(settings, fields.Conference);
         ApplySiteAddresses(settings, fields.SiteAddresses);
@@ -48,6 +49,8 @@ internal static class PresetApply
         ApplyTlsTrust(settings, fields.AcceptsAnyTLSCertificate);
         ApplyTransport(settings, fields.Transport);
         ApplyAutoAnswer(settings, fields.AutoAnswer, fields.AutoAnswerNumbers);
+        settings.Panel.PresetAudioBackend = fields.AudioBackend;
+        settings.Panel.PresetWallpaper = fields.Wallpaper;
         settings.Panel.AutoHoldOnAudioFailure = fields.AutoHoldOnAudioFailure;
 
         if (fields.MasksMobileNumbers is bool masks)

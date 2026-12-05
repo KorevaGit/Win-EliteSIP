@@ -85,6 +85,7 @@ public sealed record MachineConfig
     /// </summary>
     public AutoTransfer? Transfer { get; init; }
 
+    public DesktopPolicy? Desktop { get; init; }
     public SleepPolicy? Sleep { get; init; }
 
     /// <summary>Автоперевод: <c>match</c> — <c>category</c>, <c>number</c> или <c>prefix</c>.</summary>
@@ -134,6 +135,17 @@ public sealed record MachineConfig
             text.Append("sleep_policy ").Append(sleep.Mode).Append('\t')
                 .Append(sleep.Start?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)).Append('\t')
                 .Append(sleep.End?.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
+        }
+
+        if (Desktop is { AudioBackend: { } audioBackend })
+        {
+            text.Append("audio_backend ").Append(audioBackend).Append('\t')
+                .Append(Desktop.AudioAssignmentId).Append('\n');
+        }
+
+        if (Desktop?.Wallpaper is { } wallpaper)
+        {
+            text.Append("wallpaper ").Append(wallpaper).Append('\n');
         }
 
         foreach (var line in Lines)
@@ -269,6 +281,7 @@ public sealed record MachineConfig
             PresetID = content.PresetID?.Trim() ?? string.Empty,
             PresetName = content.PresetName?.Trim() ?? string.Empty,
             AdminPassword = content.AdminPassword ?? string.Empty,
+            Desktop = content.Desktop,
             Sleep = content.Sleep?.ToPolicy(),
             Transfer = content.AutoTransfer is { } transfer
                 ? new AutoTransfer(
@@ -390,6 +403,9 @@ public sealed record MachineConfig
 
         [JsonPropertyName("auto_transfer")]
         public WireTransfer? AutoTransfer { get; init; }
+
+        [JsonPropertyName("desktop")]
+        public DesktopPolicy? Desktop { get; init; }
 
         [JsonPropertyName("sleep_policy")]
         public WireSleepPolicy? Sleep { get; init; }

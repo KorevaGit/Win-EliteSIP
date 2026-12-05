@@ -96,7 +96,9 @@ public sealed class WmmeVoiceAudioEngine(VoiceAudioConfiguration initial) : IVoi
         lock (_control) { _disposed = true; Stop(); }
     }
 
-    public static bool IsSelected => string.Equals(Environment.GetEnvironmentVariable("ELITESIP_AUDIO_BACKEND"),
+    public static string? ManagedBackend { get; set; }
+
+    public static bool IsSelected => string.Equals(Environment.GetEnvironmentVariable("ELITESIP_AUDIO_BACKEND") ?? ManagedBackend,
         "wmme", StringComparison.OrdinalIgnoreCase);
 
     internal static int Device(string? id, AudioDeviceDirection direction)

@@ -142,6 +142,7 @@ public partial class SettingsWindow : Window
         try
         {
             BackgroundImages.Import(dialog.FileName, BackgroundImages.StoredPath);
+            Model.Settings.Appearance.SparkWallpaperHandled = true;
             Model.Settings.Appearance.BackgroundImagePath = BackgroundImages.StoredPath;
             Model.Settings.Appearance.NotifyBackgroundChanged();
             Model.Settings.Appearance.ApplyWallpaperDefaults();
@@ -288,7 +289,7 @@ public partial class SettingsWindow : Window
         // языку — и без правки, ради которой его затевали. Запись идёт тем же
         // движением, что и правка (`AutoSave`), то есть до перезапуска.
         Model.Settings.Appearance.Language = chosen;
-        Restart();
+        RestartRequested?.Invoke();
     }
 
     /// <summary>Кто открывает «Управление». Ставит приложение.</summary>
@@ -302,21 +303,34 @@ public partial class SettingsWindow : Window
     private void OnAdministrationClick(object sender, RoutedEventArgs e)
         => AdministrationRequested?.Invoke();
 
-    /// <summary>Перезапуск: новый процесс поднимается, этот закрывается.</summary>
-    ///
-    /// <remarks>
-    /// Порядок обратный тому, что кажется естественным, и он же был в
-    /// оригинале: новый процесс должен застать настройки уже записанными, а
-    /// закрывать текущий до его запуска нельзя — тогда закрывать будет некому.
-    /// </remarks>
-    private static void Restart()
+    private void OnAudioBackendSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        var executable = Environment.ProcessPath;
-        if (executable is not null)
+        if (!IsLoaded || sender is not ComboBox { SelectedValue: string chosen } choice ||
+            chosen == Model.Settings.Panel.SelectedAudioBackend)
         {
-            System.Diagnostics.Process.Start(executable);
+            return;
         }
 
-        Application.Current.Shutdown();
+        var answer = Theme.Dialog.Ask(
+            this,
+            Strings.Get("SettingsAudioBackendQuestion"),
+            Strings.Get("SettingsAudioBackendQuestionBody"),
+            confirmTitle: Strings.Get("AppearanceLanguageConfirm"),
+            visual: new DialogVisual("settings.headphones",
+            [
+                new("settings.phone-off", Strings.Get("SettingsCallWillEnd")),
+                new("settings.server", Strings.Get("SettingsRegistrationEffect")),
+            ]));
+
+        if (answer != DialogAnswer.Confirm)
+        {
+            choice.GetBindingExpression(ComboBox.SelectedValueProperty)?.UpdateTarget();
+            return;
+        }
+
+        Model.Settings.Panel.AudioBackend = chosen;
+        RestartRequested?.Invoke();
     }
+
+    public event Action? RestartRequested;
 }

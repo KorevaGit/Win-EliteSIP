@@ -24,6 +24,7 @@ public sealed class CallGuardSession
     private double _discardedTravel;
     private int _discardedSamples;
     private int? _reactionMilliseconds;
+    private bool _waitingForPhysicalRetry;
 
     public CallGuardSession(CallGuardPolicy policy, TimeSpan presentedAt, Random generator)
     {
@@ -113,14 +114,20 @@ public sealed class CallGuardSession
 
         if (attempt.Source != GuardInputSource.Mouse)
         {
-            // Keep totals for diagnostics, but never credit an untrusted path to a retry.
-            _discardedTravel = _cursorTravel;
-            _discardedSamples = _cursorSamples;
-            _lastCursorPoint = null;
+            // Require fresh movement once per retry. A burst of rejected clicks
+            // must not erase the operator's recovery movement on every click.
+            if (!_waitingForPhysicalRetry)
+            {
+                _discardedTravel = _cursorTravel;
+                _discardedSamples = _cursorSamples;
+                _waitingForPhysicalRetry = true;
+            }
+            BreakCursorPath();
             return Reject(attempt.Source == GuardInputSource.Synthetic
                 ? CallGuardRejection.Synthetic : CallGuardRejection.TrackingUnavailable);
         }
 
+        _waitingForPhysicalRetry = false;
         if (Challenge.HasChoice && attempt.Target != Challenge.Answer)
         {
             return Reject(CallGuardRejection.WrongTarget);

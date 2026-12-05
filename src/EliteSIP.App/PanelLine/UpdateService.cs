@@ -86,7 +86,7 @@ internal sealed class UpdateService : IDisposable
     private static readonly TimeSpan FirstCheckDelay = TimeSpan.FromSeconds(5);
 
     /// <summary>Через сколько напомнить о скачанном после «Отложить».</summary>
-    private static readonly TimeSpan ReminderInterval = TimeSpan.FromHours(4);
+    private static readonly TimeSpan ReminderInterval = TimeSpan.FromHours(1);
 
     private readonly Func<bool> _isBusy;
     private readonly Action<string?> _announce;
@@ -130,9 +130,6 @@ internal sealed class UpdateService : IDisposable
     /// <summary>Версия, которая скачана и ждёт решения. <c>null</c> — не ждёт ничего.</summary>
     internal Version? ReadyVersion { get; private set; }
 
-    /// <summary>Описание того же проверенного выпуска, что и ReadyVersion.</summary>
-    internal string ReadyNotes { get; private set; } = string.Empty;
-
     /// <summary>Идёт ли проверка прямо сейчас — для кнопки «Проверить сейчас».</summary>
     internal bool IsChecking => _isChecking;
 
@@ -171,14 +168,7 @@ internal sealed class UpdateService : IDisposable
     /// </remarks>
     private static readonly TimeSpan StallTimeout = TimeSpan.FromMinutes(1);
 
-    /// <summary>Спросить, чем показать предложение. Ставит приложение.</summary>
-    ///
-    /// <remarks>
-    /// Возвращает <c>true</c>, если оператор согласился обновиться сейчас.
-    /// Служба сама окон не показывает: у неё нет ни владельца окна, ни права
-    /// решать, когда человека можно отвлечь.
-    /// </remarks>
-    internal Func<Version, bool>? AskToInstall { get; set; }
+    internal Action<Version?>? ShowOffer { get; set; }
 
     /// <summary>Что делать перед установкой: снять регистрацию и закрыть приложение.</summary>
     internal Action? PrepareForRestart { get; set; }
@@ -187,7 +177,7 @@ internal sealed class UpdateService : IDisposable
         typeof(UpdateService).Assembly.GetName().Version ?? new Version(0, 0, 0);
 
     /// <summary>Заводит общий будильник и делает первую проверку.</summary>
-    internal void Start()
+    internal void Start(bool installStaged)
     {
         // Прибраться — до всего прочего и независимо от того, жива ли линия.
         // Выпуск, который уже встал, не нужен больше никому, а весит он под
@@ -208,6 +198,7 @@ internal sealed class UpdateService : IDisposable
             ? delay
             : FirstCheckDelay;
         _cycle.Start();
+        if (installStaged) { _ = InstallStagedAtStartupAsync(); }
     }
 
     /// <summary>Спросить канал прямо сейчас — кнопка в «Диагностике».</summary>
@@ -234,100 +225,119 @@ internal sealed class UpdateService : IDisposable
         if (ReadyVersion is not null) { ScheduleOffer(QuietAfterCall); }
     }
 
-    /// <summary>
-    /// Показать предложение, если есть что предлагать и можно сейчас.
-    /// </summary>
-    ///
-    /// <remarks>
-    /// Зовётся и по концу разговора: предложение, отложенное на время звонка, не
-    /// может появиться сразу после разговора, если оператор не отложил его.
-    /// </remarks>
-    internal void Offer(bool userInitiated = false)
+    internal void Offer()
     {
-        if (ReadyVersion is not { } version || _readyInstaller is null || AskToInstall is null)
+        _reminder.Stop();
+        if (ReadyVersion is not { } version || _readyInstaller is null || _isInstalling)
         {
+            ShowOffer?.Invoke(null);
             return;
         }
-
-        if (_isOffering || _isInstalling)
+        if (_isBusy())
         {
+            HideOfferForCall();
             return;
         }
-
-        if (!userInitiated && _schedule.UpdateDeferredUntil is { } deferred
+        if (_schedule.UpdateDeferredUntil is { } deferred
             && deferred - DateTimeOffset.UtcNow is var remaining && remaining > TimeSpan.Zero
             && remaining <= ReminderInterval)
         {
+            ShowOffer?.Invoke(null);
             ScheduleOffer(remaining);
             return;
         }
-
-        if (_isBusy())
+        if (_callEndedAt is { } ended && QuietAfterCall - Stopwatch.GetElapsedTime(ended) is var quiet
+            && quiet > TimeSpan.Zero)
         {
-            ScheduleOffer(TimeSpan.FromSeconds(5));
+            ScheduleOffer(quiet);
             return;
         }
+        ShowOffer?.Invoke(version);
+    }
 
-        if (!userInitiated && _callEndedAt is { } ended
-            && QuietAfterCall - Stopwatch.GetElapsedTime(ended) is var quietRemaining
-            && quietRemaining > TimeSpan.Zero)
-        {
-            ScheduleOffer(quietRemaining);
-            return;
-        }
+    internal void HideOfferForCall()
+    {
+        ShowOffer?.Invoke(null);
+        if (ReadyVersion is not null && !_isInstalling) { ScheduleOffer(TimeSpan.FromSeconds(5)); }
+    }
 
-        // Вопрос уже на экране — второй не нужен.
-        //
-        // Окно вопроса модальное и держит свой цикл сообщений, а внутри него
-        // живут таймеры и привязки: конец разговора, напоминание, кнопка
-        // «Установить» и завершившаяся проверка звали `Offer` снова, и
-        // оператор получал два одинаковых окна подряд.
-        //
-        // И после согласия — тоже. «Обновить» ведёт к выходу, а выход снимает
-        // регистрацию, крутя очередь сообщений до двух секунд; конец разговора
-        // и прочие поводы звали `Offer` прямо там, и вопрос вставал второй раз
-        // поверх уходящего приложения. Оператор видел то же окно снова, а
-        // закрывалось всё только после второго «Обновить» (журнал 11 сентября
-        // 2026: «передано обновляльщику» дважды за секунду).
-        _reminder.Stop();
+    internal void DismissOffer()
+    {
+        _schedule.UpdateDeferredUntil = DateTimeOffset.UtcNow + ReminderInterval;
+        ShowOffer?.Invoke(null);
+        ScheduleOffer(ReminderInterval);
+    }
 
-        bool accepted;
-        _isOffering = true;
-        try
-        {
-            accepted = AskToInstall(version);
-        }
-        finally
-        {
-            _isOffering = false;
-        }
-
-        // Входящий может закрыть диалог в его вложенном цикле сообщений.
-        // Повторяем предложение после вызова без четырёхчасовой отсрочки.
-        if (_isBusy())
-        {
-            ScheduleOffer(TimeSpan.FromSeconds(5));
-            return;
-        }
-
-        if (!accepted)
-        {
-            _schedule.UpdateDeferredUntil = DateTimeOffset.UtcNow + ReminderInterval;
-            _log($"обновление {version} отложено на {ReminderInterval.TotalMinutes:0} минут");
-            ScheduleOffer(ReminderInterval);
-            return;
-        }
-
+    internal void InstallNow()
+    {
+        if (_disposed || _isInstalling || _isBusy() || ReadyVersion is null || _readyInstaller is null) { return; }
         _isInstalling = true;
         _cycle.Stop();
-
+        _reminder.Stop();
+        ShowOffer?.Invoke(null);
         if (!Install())
         {
-            // Передать не вышло — предложение вернётся, как после «Отложить».
             _isInstalling = false;
-            _schedule.UpdateDeferredUntil = DateTimeOffset.UtcNow + ReminderInterval;
             _cycle.Start();
-            ScheduleOffer(ReminderInterval);
+            DismissOffer();
+        }
+    }
+
+    private static string CacheManifestPath => Path.Combine(UpdateHandoff.UpdatesDirectory, "staged-manifest.json");
+    private bool _disposed;
+
+    private async Task InstallStagedAtStartupAsync()
+    {
+        if (!File.Exists(CacheManifestPath) || PresetService.ReleasesPublicKey() is not { } key
+            || Provisioning.Current?.Updates?.ReleasesUrl() is not { } url) { return; }
+        try
+        {
+            await using var cached = File.OpenRead(CacheManifestPath);
+            const int manifestLimit = 1024 * 1024;
+            if (cached.Length is <= 0 or > manifestLimit) { return; }
+            byte[] data = new byte[(int)cached.Length];
+            await cached.ReadExactlyAsync(data).ConfigureAwait(true);
+            var manifest = ReleaseManifest.Verified(data, key);
+            if (!manifest.IsNewerThan(Installed) || !manifest.IsServedFrom(url)) { return; }
+            var path = Path.Combine(UpdateHandoff.UpdatesDirectory, $"EliteSIP-{manifest.Version.ToString(3)}.exe");
+            if (!File.Exists(path)) { return; }
+            await using var file = File.OpenRead(path);
+            if (file.Length != manifest.Size || !string.Equals(
+                Convert.ToHexString(await SHA256.HashDataAsync(file).ConfigureAwait(true)),
+                manifest.Sha256, StringComparison.OrdinalIgnoreCase) || _disposed || ReadyVersion is not null)
+            {
+                return;
+            }
+
+            _readyInstaller = path;
+            ReadyVersion = manifest.Version;
+            LastResult = Resources.Strings.Format("UpdatesReady", manifest.Version.ToString(3));
+            _announce(manifest.Version.ToString(3));
+            StatusChanged?.Invoke();
+            if (_isBusy()) { Offer(); }
+            else { InstallNow(); }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or PanelLinkException)
+        {
+            _log($"обновление при запуске пропущено: {error.Message}");
+        }
+    }
+
+    private void CacheManifest(byte[] data)
+    {
+        var path = CacheManifestPath;
+        var temporary = path + "." + Guid.NewGuid().ToString("N");
+        try
+        {
+            File.WriteAllBytes(temporary, data);
+            File.Move(temporary, path, overwrite: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            _log($"манифест для обновления при запуске не сохранён: {error.Message}");
+            try { File.Delete(temporary); }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+            { _log($"не удалён временный манифест: {cleanup.Message}"); }
         }
     }
 
@@ -338,14 +348,13 @@ internal sealed class UpdateService : IDisposable
         _reminder.Start();
     }
 
-    /// <summary>Висит ли вопрос об установке на экране прямо сейчас.</summary>
-    private bool _isOffering;
-
     /// <summary>Оператор согласился, приложение уходит под установщик.</summary>
     private bool _isInstalling;
 
     public void Dispose()
     {
+        _disposed = true;
+        ShowOffer?.Invoke(null);
         _handoff.Stop();
         _cycle.Stop();
         _reminder.Stop();
@@ -377,9 +386,9 @@ internal sealed class UpdateService : IDisposable
             _handoff.Stop();
             _installRequest = null;
             _isInstalling = false;
+            DismissOffer();
             _log("установка не была готова за 12 минут; софтфон остаётся доступен");
             _cycle.Start();
-            ScheduleOffer(ReminderInterval);
             return;
         }
 
@@ -475,6 +484,9 @@ internal sealed class UpdateService : IDisposable
 
             if (!manifest.IsNewerThan(Installed))
             {
+                _readyInstaller = null;
+                ReadyVersion = null;
+                ShowOffer?.Invoke(null);
                 LastResult = Resources.Strings.Get("UpdatesUpToDate");
 
                 if (userInitiated)
@@ -489,7 +501,7 @@ internal sealed class UpdateService : IDisposable
             // может просто ждать ответа оператора.
             if (ReadyVersion == manifest.Version && _readyInstaller is not null)
             {
-                ReadyNotes = manifest.Notes;
+                CacheManifest(data);
                 LastResult = Resources.Strings.Format("UpdatesReady", manifest.Version.ToString(3));
                 Offer();
                 return;
@@ -521,9 +533,9 @@ internal sealed class UpdateService : IDisposable
                 return;
             }
 
+            CacheManifest(data);
             _readyInstaller = installer;
             ReadyVersion = manifest.Version;
-            ReadyNotes = manifest.Notes;
             LastResult = Resources.Strings.Format("UpdatesReady", manifest.Version.ToString(3));
 
             _log($"обновление {manifest.Version.ToString(3)} скачано и проверено");

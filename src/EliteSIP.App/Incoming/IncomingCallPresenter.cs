@@ -37,6 +37,8 @@ public sealed class IncomingCallPresenter : IDisposable
     private PointerWatch? _pointer;
     private Stopwatch? _clock;
     private Action? _onAnswer;
+    private bool _syntheticReported;
+    internal Action? SyntheticAttempt { get; set; }
     private Action? _onDecline;
     private CallGuardPolicy? _policy;
     private DispatcherTimer? _noticeTimer;
@@ -159,6 +161,7 @@ public sealed class IncomingCallPresenter : IDisposable
         _session = session;
         LastReport = session.Report;
         _onAnswer = onAnswer;
+        _syntheticReported = false;
         _onDecline = onDecline;
 
         _model = new IncomingCallViewModel(
@@ -325,6 +328,11 @@ public sealed class IncomingCallPresenter : IDisposable
                 _model.Refusal = reason.OperatorMessage();
             }
 
+            if (reason == CallGuardRejection.Synthetic && !_syntheticReported)
+            {
+                _syntheticReported = true;
+                SyntheticAttempt?.Invoke();
+            }
             _log($"вызов не принят: {reason.LogMessage()}, {IdleSummary()}");
             return;
         }

@@ -148,6 +148,8 @@ public sealed class PhoneService : IDisposable
         Action<string> log)
     {
         _settings = settings;
+        settings.Panel.ApplyAudioAssignment();
+        WmmeVoiceAudioEngine.ManagedBackend = settings.Panel.SelectedAudioBackend;
         _panel = panel;
         _panel.IsMicrophoneMuted = settings.Audio.MicrophoneMuted;
         _history = history;
@@ -2612,7 +2614,8 @@ public sealed class PhoneService : IDisposable
                 // и «сервер не отвечает» чинятся разным, и слот беды обязан их
                 // различать. Кода ответа здесь нет намеренно — он в журнале.
                 _panel.Trouble = new Trouble(
-                    failed.Reason,
+                    Strings.Get(failed.AuthenticationRejected ? "TroubleRegistrationAuth"
+                        : failed.RetryAt is null ? "TroubleChannelClosed" : "TroubleRegistrationFailed"),
                     "exclamationmark.triangle",
                     IsFailure: true,
                     OpensSettings: true);

@@ -30,6 +30,58 @@ public enum PanelMode
 public sealed class PanelSettings : Observable
 {
     public EliteSIP.PanelLink.SleepPolicy? SleepPolicy { get; set; }
+    public string? WorkplaceAudioBackend { get; set; }
+    public string? PresetAudioBackend { get; set; }
+    public string? WorkplaceWallpaper { get; set; }
+    public string? PresetWallpaper { get; set; }
+
+    internal string? EffectiveAudioBackend => Mode == PanelMode.Managed
+        ? WorkplaceAudioBackend ?? PresetAudioBackend : null;
+
+    public string? WorkplaceAudioAssignmentId { get; set; }
+    public string? LastAudioAssignment { get; set; }
+
+    private string? _audioBackend;
+    public string? AudioBackend
+    {
+        get => _audioBackend;
+        set
+        {
+            if (_audioBackend != value)
+            {
+                Set(ref _audioBackend, value);
+                NotifyChanged(nameof(SelectedAudioBackend));
+            }
+        }
+    }
+
+    [JsonIgnore]
+    public string SelectedAudioBackend => EliteSIP.PanelLink.DesktopPolicy.ValidBackend(AudioBackend) ?? "wasapi";
+
+    internal bool ApplyAudioAssignment()
+    {
+        if (Mode != PanelMode.Managed) { return false; }
+        string? backend = EliteSIP.PanelLink.DesktopPolicy.ValidBackend(EffectiveAudioBackend);
+        string? assignment = backend is null ? null : WorkplaceAudioBackend is not null
+            ? $"workplace:{backend}:{WorkplaceAudioAssignmentId}"
+            : $"preset:{PresetID}:{backend}";
+        if (assignment == LastAudioAssignment) { return false; }
+        if (assignment is null && AppliedRevision == 0) { return false; }
+
+        LastAudioAssignment = assignment;
+        if (backend is not null && backend != SelectedAudioBackend)
+        {
+            AudioBackend = backend;
+            return true;
+        }
+
+        NotifyChanged(nameof(LastAudioAssignment));
+        return false;
+    }
+
+    internal string? EffectiveWallpaper => Mode == PanelMode.Managed
+        ? WorkplaceWallpaper ?? PresetWallpaper : null;
+
     public bool AutoHoldOnAudioFailure { get; set; }
 
     private string _pendingWorkFormat = string.Empty;

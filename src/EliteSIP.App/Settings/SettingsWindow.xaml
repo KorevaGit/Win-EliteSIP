@@ -488,6 +488,17 @@
                 </CheckBox>
                 <theme:SettingsNote Text="{res:Loc SettingsCallSoundsNote}" />
               </theme:SettingsSection>
+              <theme:SettingsSection Header="{res:Loc SettingsAudioBackend}" Tag="settings.headset">
+                <theme:SettingsRow Header="{res:Loc SettingsAudioBackend}" Tag="Device">
+                  <ComboBox x:Name="AudioBackendChoice" SelectedValuePath="Tag"
+                            SelectedValue="{Binding Settings.Panel.SelectedAudioBackend, Mode=OneWay}"
+                            SelectionChanged="OnAudioBackendSelectionChanged">
+                    <ComboBoxItem Tag="wasapi" Content="WASAPI" />
+                    <ComboBoxItem Tag="wmme" Content="WMME" />
+                  </ComboBox>
+                </theme:SettingsRow>
+                <TextBlock Text="{res:Loc SettingsRestartRequired}" FontWeight="SemiBold" FontSize="14" Margin="12,4,12,10" Foreground="{DynamicResource SettingsWarningBrush}" TextWrapping="Wrap" />
+              </theme:SettingsSection>
             </StackPanel>
             <StackPanel Visibility="{Binding ShowsAppearance, Converter={StaticResource BoolToVisibility}}">
               <theme:SettingsSection Header="{res:Loc AppearanceTheme}" Tag="settings.panels-top-left">

@@ -327,6 +327,13 @@ public sealed class AppearanceSettings : Observable
 {
     private AppearanceMode _theme = AppearanceMode.System;
     private LanguageSetting _language = LanguageSetting.System;
+    private bool _sparkWallpaperHandled;
+    public bool SparkWallpaperHandled
+    {
+        get => _sparkWallpaperHandled;
+        set => Set(ref _sparkWallpaperHandled, value);
+    }
+
     private string _backgroundImagePath = string.Empty;
     private int _backgroundScale = 100;
     private int _backgroundBlur = 8;
@@ -371,6 +378,26 @@ public sealed class AppearanceSettings : Observable
         set { Set(ref _backgroundTransparency, value); NotifyChanged(nameof(BackgroundTranslucent)); }
     }
 
+    internal bool UsesSparkWallpaper => HasBackgroundImage &&
+        string.Equals(BackgroundImagePath, EliteSIP.App.Theme.BackgroundImages.SparkPath, StringComparison.OrdinalIgnoreCase);
+
+    internal bool RemoveSparkWallpaper()
+    {
+        if (!UsesSparkWallpaper) { return false; }
+        SparkWallpaperHandled = true;
+        BackgroundImagePath = string.Empty;
+        if (Theme == AppearanceMode.Wallpaper) { Theme = AppearanceMode.System; }
+        return true;
+    }
+
+    internal void ApplySparkWallpaper(string path)
+    {
+        BackgroundImagePath = path;
+        ApplyWallpaperDefaults();
+        Theme = AppearanceMode.Wallpaper;
+        SparkWallpaperHandled = true;
+    }
+
     internal void ApplyWallpaperDefaults()
     {
         if (!ThemeChosenByUser) { Theme = AppearanceMode.Wallpaper; }
@@ -381,6 +408,7 @@ public sealed class AppearanceSettings : Observable
 
     internal void ResetBackground()
     {
+        SparkWallpaperHandled = true;
         BackgroundImagePath = string.Empty;
         BackgroundScale = 100;
         BackgroundBlur = 8;

@@ -86,7 +86,7 @@ WizardStyle=modern
 SetupLogging=yes
 
 ; Закрыть работающий софтфон перед заменой файлов — иначе файлы заняты.
-CloseApplications=yes
+CloseApplications=no
 
 ; А вот поднимать его обратно установщик не должен, и это не оплошность.
 ;
@@ -599,6 +599,16 @@ begin
     Exit;
   end;
 
+  if WizardSilent() then
+  begin
+    Result := 'Установка отложена: не подтверждено, что EliteSIP закрыт.';
+    if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      '-NoProfile -NonInteractive -Command "try { if (Get-Process -ErrorAction Stop | Where-Object ProcessName -eq ''EliteSIP.App'') { exit 1 }; exit 0 } catch { exit 2 }"',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then Exit;
+    if ResultCode <> 0 then Exit;
+    Result := '';
+  end;
+
   AppMovedAside := False;
   if FileExists(AppPath()) then
   begin
@@ -611,7 +621,8 @@ begin
   end;
 
   Log('Подготовка: снятие софтфона, обновляльщика и прежних установщиков');
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe}', '',
+  if not WizardSilent() then
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe}', '',
     SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#UpdaterExe}', '',
     SW_HIDE, ewWaitUntilTerminated, ResultCode);
