@@ -74,6 +74,8 @@ internal static class ConfigApply
             settings.Panel.PresetID = config.PresetID;
             settings.Panel.AppliedRevision = 0;
             settings.Panel.AutoHoldOnAudioFailure = false;
+            settings.Panel.PresetAudioBackend = null;
+            settings.Panel.PresetWallpaper = null;
         }
 
         if (config.PresetName.Length > 0)
@@ -96,6 +98,9 @@ internal static class ConfigApply
         }
 
         settings.Panel.SleepPolicy = config.Sleep;
+        settings.Panel.WorkplaceAudioBackend = DesktopPolicy.ValidBackend(config.Desktop?.AudioBackend);
+        settings.Panel.WorkplaceAudioAssignmentId = config.Desktop?.AudioAssignmentId;
+        settings.Panel.WorkplaceWallpaper = DesktopPolicy.ValidWallpaper(config.Desktop?.Wallpaper);
 
         ApplyAdminPassword(settings, config.AdminPassword, adminAccess, log);
         NoteWorkFormatLock(settings, config.WorkFormatLocked && site is not null ? config.WorkFormat : string.Empty, log);

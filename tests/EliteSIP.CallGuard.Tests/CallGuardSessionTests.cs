@@ -262,6 +262,19 @@ public sealed class CallGuardSessionTests
     }
 
     [Fact]
+    public void RepeatedSyntheticClicksDoNotEraseFreshManualRetryMovement()
+    {
+        var session = Session();
+        Assert.Equal(CallGuardRejection.Synthetic, session.Evaluate(MouseAttempt(session, 1000, isSynthetic: true)).Rejection);
+        Assert.False(session.Evaluate(MouseAttempt(session, 1200)).IsAccepted);
+
+        Assert.Equal(CallGuardRejection.Synthetic, session.Evaluate(MouseAttempt(session, 1400, isSynthetic: true)).Rejection);
+        MoveCursorLikeHuman(session);
+        Assert.Equal(CallGuardRejection.Synthetic, session.Evaluate(MouseAttempt(session, 1500, isSynthetic: true)).Rejection);
+        Assert.True(session.Evaluate(MouseAttempt(session, 1600)).IsAccepted);
+    }
+
+    [Fact]
     public void СбойСлеженияНеСчитаетсяАвтоматизациейИНеРазрешаетОтвет()
     {
         var session = Session(new CallGuardPolicy { RequiresCursorMovement = false });

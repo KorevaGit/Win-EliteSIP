@@ -8,6 +8,8 @@ internal static class BackgroundImages
 {
     internal static string StoredPath => Path.Combine(Path.GetDirectoryName(AppSettings.DefaultPath)!, "window-background.png");
 
+    internal static string SparkPath => Path.Combine(Path.GetDirectoryName(AppSettings.DefaultPath)!, "spark-window-background.png");
+
     internal static BitmapSource Read(string path)
     {
         var file = new FileInfo(path);

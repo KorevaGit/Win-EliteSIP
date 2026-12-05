@@ -161,6 +161,9 @@ internal sealed class ClientEventLog : IDisposable
         /// </summary>
         Audio,
         AudioRepair,
+        CallGuard,
+        Wallpaper,
+        AudioBackend,
     }
 
     internal enum Level

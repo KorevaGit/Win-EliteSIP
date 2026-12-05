@@ -730,7 +730,11 @@ public sealed partial class SipUserAgent : IDisposable
                 // ней и записью канал может закрыться, и тогда писать нечего.
                 if (!SetStateUnlessClosed(new SipRegistrationState.Failed(
                     reason,
-                    DateTimeOffset.UtcNow.AddSeconds(delay))))
+                    DateTimeOffset.UtcNow.AddSeconds(delay))
+                    {
+                        AuthenticationRejected = error is SipRegistrationException
+                            { Kind: SipRegistrationErrorKind.AuthenticationFailed } or SipRegistrationException { Status: 403 },
+                    }))
                 {
                     return;
                 }

@@ -64,7 +64,7 @@
   </data>
   <data name="PanelYourNumber" xml:space="preserve"><value>YOUR NUMBER</value></data>
   <data name="StatusAudioStarting" xml:space="preserve"><value>Connecting audio…</value></data>
-  <data name="StatusMicUnavailable" xml:space="preserve"><value>Microphone unavailable — receive audio only</value></data>
+  <data name="StatusMicUnavailable" xml:space="preserve"><value>You can hear the caller, but they can’t hear you</value></data>
   <data name="PanelSettings" xml:space="preserve">
     <value>Settings</value>
     <comment>шестерёнка в строке состояния</comment>
@@ -842,13 +842,13 @@
     <value>Show all days</value>
   </data>
   <data name="TroubleNoAccount" xml:space="preserve">
-    <value>The profile is not set up</value>
+    <value>Set up your SIP profile</value>
   </data>
   <data name="TroubleNoPassword" xml:space="preserve">
-    <value>The password cannot be read</value>
+    <value>Re-enter your SIP password</value>
   </data>
   <data name="TroubleNoMediaAddress" xml:space="preserve">
-    <value>The server did not report our address</value>
+    <value>Could not connect call audio</value>
   </data>
   <data name="TroubleChannelClosed" xml:space="preserve">
     <value>No connection to the PBX</value>
@@ -1149,15 +1149,6 @@
   <data name="UpdatesDownloadFailed" xml:space="preserve">
     <value>the installer did not download</value>
   </data>
-  <data name="UpdateOfferTitle" xml:space="preserve">
-    <value>Update to {0}?</value>
-  </data>
-  <data name="UpdateOfferBody" xml:space="preserve">
-    <value>The update is already downloaded and checked — installing takes a few seconds, and the app will start again on its own. Postponing is fine: the reminder comes back in half an hour.</value>
-  </data>
-  <data name="UpdateOfferInstall" xml:space="preserve">
-    <value>Update</value>
-  </data>
   <data name="AdminDiagnosticsCheckUpdates" xml:space="preserve">
     <value>Check for updates now</value>
   </data>
@@ -1300,13 +1291,13 @@
     <value>Every incoming call will be answered even if nobody is at the workplace.</value>
   </data>
   <data name="StatusConnecting" xml:space="preserve">
-    <value>Connecting…</value>
+    <value>Connecting to the PBX…</value>
   </data>
   <data name="StatusReconnecting" xml:space="preserve">
-    <value>Reconnecting…</value>
+    <value>Connecting to the PBX…</value>
   </data>
   <data name="StatusFixingNetwork" xml:space="preserve">
-    <value>Fixing network…</value>
+    <value>Restoring the connection…</value>
   </data>
   <data name="StatusSwitchingNumber" xml:space="preserve">
     <value>Switching number…</value>
@@ -1315,53 +1306,53 @@
     <value>Disconnecting…</value>
   </data>
   <data name="StatusWaitingServer" xml:space="preserve">
-    <value>Waiting for server…</value>
+    <value>Waiting for the PBX…</value>
   </data>
   <data name="StatusAudioRestarting" xml:space="preserve">
-    <value>Restarting audio…</value>
+    <value>Restoring audio…</value>
   </data>
   <data name="StatusAudioLost" xml:space="preserve">
     <value>Audio lost</value>
   </data>
   <data name="StatusMicSilent" xml:space="preserve">
-    <value>Microphone is silent</value>
+    <value>Check that your microphone is on</value>
   </data>
   <data name="StatusAudioFallback" xml:space="preserve">
-    <value>Headset not responding — using computer speakers and microphone</value>
+    <value>Audio switched to speakers</value>
   </data>
   <data name="StatusAudioRecovering" xml:space="preserve">
-    <value>Headset not responding. Restoring audio…</value>
+    <value>Restoring audio…</value>
   </data>
   <data name="StatusAudioRecoveringOnHold" xml:space="preserve">
-    <value>Headset not responding — caller on hold, restoring audio</value>
+    <value>Call on hold. Restoring audio…</value>
   </data>
   <data name="StatusAudioRecoveryRerouting" xml:space="preserve">
-    <value>Restoring audio… New calls are routed to other operators</value>
+    <value>Restoring audio. You’re temporarily busy</value>
   </data>
-  <data name="StatusAudioResumingCall" xml:space="preserve"><value>Audio restored. Taking the call off hold…</value></data>
+  <data name="StatusAudioResumingCall" xml:space="preserve"><value>Audio is back. Resuming the call…</value></data>
   <data name="StatusAudioRecoveryDone" xml:space="preserve">
-    <value>Done. Audio restored</value>
+    <value>Audio restored</value>
   </data>
   <data name="StatusAudioRecoveryFailed" xml:space="preserve">
-    <value>Could not restore audio. Reconnect your headset</value>
+    <value>Reconnect your headset</value>
   </data>
   <data name="SettingsAudioRecovery" xml:space="preserve"><value>Audio recovery</value></data>
   <data name="SettingsRejectDuringAudioRecovery" xml:space="preserve"><value>Route new calls to other operators during recovery</value></data>
   <data name="SettingsRejectDuringAudioRecoveryNote" xml:space="preserve"><value>While restoring audio, EliteSIP briefly returns Busy (SIP 486) so the PBX can route the call to another operator.</value></data>
   <data name="StatusMicStalled" xml:space="preserve">
-    <value>Headset sends no audio — reconnect it</value>
+    <value>Reconnect your headset</value>
   </data>
   <data name="StatusNoInbound" xml:space="preserve">
-    <value>No audio from caller</value>
+    <value>No audio from the caller</value>
   </data>
   <data name="StatusInboundStalled" xml:space="preserve">
-    <value>Caller dropped out</value>
+    <value>Caller audio stopped</value>
   </data>
   <data name="StatusPoorNetwork" xml:space="preserve">
-    <value>Poor connection</value>
+    <value>Unstable connection</value>
   </data>
   <data name="StatusMediaNetworkError" xml:space="preserve">
-    <value>Audio network error</value>
+    <value>Call audio connection failed</value>
   </data>
   <data name="WindowMinimize" xml:space="preserve"><value>Minimize</value></data>
   <data name="WindowMaximize" xml:space="preserve"><value>Maximize / restore</value></data>
@@ -1486,7 +1477,6 @@
   <data name="WizardThemeLive" xml:space="preserve"><value>Theme applies immediately</value></data>
   <data name="UpdateLater" xml:space="preserve"><value>Later</value></data>
   <data name="UpdateNoNotes" xml:space="preserve"><value>Release notes were not provided.</value></data>
-  <data name="UpdateOfferHeading" xml:space="preserve"><value>An update is available</value></data>
   <data name="UpdateReminderShort" xml:space="preserve"><value>Remind in 4 hours</value></data>
   <data name="UpdateWhatsNew" xml:space="preserve"><value>What&apos;s new</value></data>
   <data name="SupportLogsCollecting" xml:space="preserve"><value>Collecting logs and device information…</value></data>
@@ -1544,4 +1534,12 @@
   <data name="AdminCategoryInternational" xml:space="preserve"><value>International</value></data>
   <data name="AdminCategoryHidden" xml:space="preserve"><value>Hidden</value></data>
   <data name="AdminCategoryOther" xml:space="preserve"><value>Other</value></data>
+  <data name="UpdateBubbleVersion" xml:space="preserve"><value>Update {0}</value></data>
+  <data name="UpdateDismissForHour" xml:space="preserve"><value>Hide for one hour</value></data>
+  <data name="UpdateBubbleInstall" xml:space="preserve"><value>Install</value></data>
+  <data name="TroubleRegistrationAuth" xml:space="preserve"><value>The PBX rejected your sign-in details</value></data>
+  <data name="TroubleRegistrationFailed" xml:space="preserve"><value>Could not connect to the PBX</value></data>
+  <data name="SettingsAudioBackend" xml:space="preserve"><value>Audio mode</value></data>
+  <data name="SettingsAudioBackendQuestion" xml:space="preserve"><value>Change audio mode?</value></data>
+  <data name="SettingsAudioBackendQuestionBody" xml:space="preserve"><value>The new mode takes effect after EliteSIP restarts.</value></data>
 </root>

@@ -23,6 +23,13 @@ namespace EliteSIP.App.Settings;
 /// </remarks>
 public sealed class IncomingCallSettings : Observable
 {
+    private bool _observeAutomationProcesses;
+    public bool ObserveAutomationProcesses
+    {
+        get => _observeAutomationProcesses;
+        set => Set(ref _observeAutomationProcesses, value);
+    }
+
     private bool _isEnabled = true;
     private bool _isServerManaged;
     private bool _isRandomPositionEnabled = true;

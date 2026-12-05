@@ -31,6 +31,7 @@ internal static class Program
             return args[0] switch
             {
                 "devices" => DeviceList.Run(),
+                "wmme" => WmmeProbe.Run(Math.Max(10, Positional(args, 30))),
                 "health" => Health(),
                 "fallback" => Fallback(),
                 "capture" => CaptureProbe.Run(Positional(args, 10), Text(args, "--in-name")),

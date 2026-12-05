@@ -103,6 +103,7 @@ internal sealed class PanelLineHost : IDisposable
             // осталась на панели после такта конфигурации. Запрос дешёвый —
             // файл не меняется, и ответ приходит тем же, что уже применён.
             await _presets.CheckAsync().ConfigureAwait(true);
+            await ApplyWallpaperAsync().ConfigureAwait(true);
         };
     }
 
@@ -143,6 +144,7 @@ internal sealed class PanelLineHost : IDisposable
     internal async Task CheckAsync()
     {
         await _presets.CheckAsync().ConfigureAwait(true);
+        await ApplyWallpaperAsync().ConfigureAwait(true);
 
         // Доступ старого образца нужен только машинам, поднятым ключом, пока
         // они не зарегистрировали свой ключ: остальным пароль настроек
@@ -485,7 +487,7 @@ internal sealed class PanelLineHost : IDisposable
             AnnounceNumber?.Invoke(number);
         }
 
-        if (change.RegistrationChanged)
+        if (!ApplyAudioBackend() && change.RegistrationChanged)
         {
             Reregister?.Invoke("конфигурация из Spark");
         }
@@ -607,9 +609,106 @@ internal sealed class PanelLineHost : IDisposable
 
         StateChanged?.Invoke();
 
-        if (_settings.Account.Domain != domainBefore)
+        if (!ApplyAudioBackend() && _settings.Account.Domain != domainBefore)
         {
-            Reregister?.Invoke("адрес АТС из предустановки");
+            Reregister?.Invoke("предустановка Spark");
+        }
+    }
+
+    internal Action? AudioRestartRequested { get; init; }
+
+    private bool ApplyAudioBackend()
+    {
+        if (!_settings.Panel.ApplyAudioAssignment()) { return false; }
+        _log($"Spark: выбран аудиорежим {_settings.Panel.SelectedAudioBackend}, требуется перезапуск");
+        AudioRestartRequested?.Invoke();
+        return true;
+    }
+
+    private bool _wallpaperInFlight;
+    private (string Assignment, string Message)? _lastWallpaperResult;
+
+    private void ReportWallpaper(string assignment, string message)
+    {
+        var result = (assignment, message);
+        if (_lastWallpaperResult == result) { return; }
+        _lastWallpaperResult = result;
+        ClientEventLog.Shared.Record(ClientEventLog.Kind.Wallpaper, ClientEventLog.Level.Info, message);
+        _log($"Spark: {message}");
+    }
+
+    private async Task ApplyWallpaperAsync()
+    {
+        var panel = _settings.Panel;
+        var appearance = _settings.Appearance;
+        if (_disposed || _wallpaperInFlight || _isBlocked() || panel.IsOffline || panel.AppliedConfigRevision <= 0
+            || panel.EffectiveWallpaper is not { } digest)
+        {
+            _lastWallpaperResult = null;
+            return;
+        }
+
+        if (appearance.HasBackgroundImage && !appearance.UsesSparkWallpaper)
+        {
+            ReportWallpaper(digest, "У пользователя свои обои. Фон сохранён");
+            return;
+        }
+
+        if (digest == DesktopPolicy.RemoveWallpaper)
+        {
+            bool removed = appearance.RemoveSparkWallpaper();
+            ReportWallpaper(digest, removed || _lastWallpaperResult is { Message: "Обои Spark убраны" }
+                ? "Обои Spark убраны" : "Фон отсутствует");
+            return;
+        }
+
+        if (appearance.SparkWallpaperHandled || appearance.HasBackgroundImage || panel.ChannelKey() is not { } key
+            || Provisioning.Current?.Updates?.MachineUrl("wallpapers", digest) is not { } url)
+        {
+            return;
+        }
+
+        _wallpaperInFlight = true;
+        string temporary = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"elitesip-wallpaper-{Guid.NewGuid():N}");
+        try
+        {
+            using var timeout = new CancellationTokenSource(ChannelRequest.Timeout);
+            using var request = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, url);
+            ChannelRequest.Authorize(request, panel.InstallationID, key);
+            using var response = await ChannelRequest.Client.SendAsync(request,
+                System.Net.Http.HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(true);
+            response.EnsureSuccessStatusCode();
+            const int limit = 5 * 1024 * 1024;
+            await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(true);
+            byte[] data = new byte[limit + 1];
+            int count = await stream.ReadAtLeastAsync(data, data.Length, false, timeout.Token).ConfigureAwait(true);
+            if (count > limit || !string.Equals(
+                Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data.AsSpan(0, count))),
+                digest, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new System.IO.InvalidDataException("Содержимое обоев не совпадает с назначением Spark");
+            }
+
+            await System.IO.File.WriteAllBytesAsync(temporary, data.AsMemory(0, count), timeout.Token).ConfigureAwait(true);
+            if (_disposed || _isBlocked() || panel.IsOffline || appearance.HasBackgroundImage
+                || appearance.SparkWallpaperHandled || panel.EffectiveWallpaper != digest) { return; }
+            EliteSIP.App.Theme.BackgroundImages.Import(temporary, EliteSIP.App.Theme.BackgroundImages.SparkPath);
+            appearance.ApplySparkWallpaper(EliteSIP.App.Theme.BackgroundImages.SparkPath);
+            _settings.Save();
+            ReportWallpaper(digest, "Обои Spark применены с темой «Цвета обоев»");
+        }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException
+            or System.Net.Http.HttpRequestException or OperationCanceledException or NotSupportedException
+            or System.IO.FileFormatException or System.Runtime.InteropServices.COMException or ArgumentException)
+        {
+            _log($"Spark: стартовые обои пока не применены ({error.Message})");
+        }
+        finally
+        {
+            _wallpaperInFlight = false;
+            try { System.IO.File.Delete(temporary); }
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+            { _log($"Spark: не удалён временный файл обоев ({error.Message})"); }
         }
     }
 

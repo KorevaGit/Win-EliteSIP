@@ -51,12 +51,12 @@
     <value>Не та кнопка</value>
   </data>
   <data name="RefusalNoCursorMovement" xml:space="preserve">
-    <value>Подведите курсор к окну</value>
+    <value>Нажатие не распознано, подвигайте мышь</value>
   </data>
   <data name="RefusalSynthetic" xml:space="preserve">
-    <value>Нажатие не принято</value>
+    <value>Нажатие не распознано, подвигайте мышь</value>
   </data>
   <data name="RefusalTrackingUnavailable" xml:space="preserve">
-    <value>Ответ заблокирован: мышь не проверена</value>
+    <value>Нажатие не распознано, подвигайте мышь</value>
   </data>
 </root>

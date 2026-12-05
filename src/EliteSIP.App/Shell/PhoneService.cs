@@ -148,6 +148,8 @@ public sealed class PhoneService : IDisposable
         Action<string> log)
     {
         _settings = settings;
+        settings.Panel.ApplyAudioAssignment();
+        WmmeVoiceAudioEngine.ManagedBackend = settings.Panel.SelectedAudioBackend;
         _panel = panel;
         _panel.IsMicrophoneMuted = settings.Audio.MicrophoneMuted;
         _history = history;
@@ -155,7 +157,7 @@ public sealed class PhoneService : IDisposable
         _dispatcher = dispatcher;
         _log = log;
         _sounds = new SignalSoundPlayer(log);
-        SelfTest = new AudioSelfTest(configuration => new WasapiVoiceAudioEngine(configuration), log);
+        SelfTest = new AudioSelfTest(CreateCallEngine, log);
 
         _settings.Audio.PropertyChanged += OnAudioSettingsChanged;
 
@@ -643,8 +645,8 @@ public sealed class PhoneService : IDisposable
         var audio = AudioConfiguration();
 
         _bus = new VoiceAudioBus(
-            new WasapiVoiceAudioEngine(audio, _log),
-            settings => new WasapiVoiceAudioEngine(settings, _log),
+            CreateCallEngine(audio),
+            CreateCallEngine,
             startDeadline: CallAudioStartDeadline);
 
         _lines = new LineController(new SipUserAgentSignaling(_agent), _log)
@@ -1611,6 +1613,11 @@ public sealed class PhoneService : IDisposable
     /// звонками, и запомненная конфигурация означала бы, что выбор гарнитуры
     /// вступает в силу только после перезапуска программы.
     /// </remarks>
+    private IVoiceAudioEngine CreateCallEngine(VoiceAudioConfiguration configuration) =>
+        WmmeVoiceAudioEngine.IsSelected
+            ? new WmmeVoiceAudioEngine(configuration)
+            : new WasapiVoiceAudioEngine(configuration, _log);
+
     public VoiceAudioConfiguration AudioConfiguration() => new()
     {
         InputDeviceId = _settings.Audio.InputDeviceId,
@@ -2607,7 +2614,8 @@ public sealed class PhoneService : IDisposable
                 // и «сервер не отвечает» чинятся разным, и слот беды обязан их
                 // различать. Кода ответа здесь нет намеренно — он в журнале.
                 _panel.Trouble = new Trouble(
-                    failed.Reason,
+                    Strings.Get(failed.AuthenticationRejected ? "TroubleRegistrationAuth"
+                        : failed.RetryAt is null ? "TroubleChannelClosed" : "TroubleRegistrationFailed"),
                     "exclamationmark.triangle",
                     IsFailure: true,
                     OpensSettings: true);

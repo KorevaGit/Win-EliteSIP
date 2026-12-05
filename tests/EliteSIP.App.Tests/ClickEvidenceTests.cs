@@ -49,6 +49,32 @@ public sealed class ClickEvidenceTests
     }
 
     [Fact]
+    public void LaterInjectedEdgesCannotReplaceQueuedPhysicalGesture()
+    {
+        var evidence = new ClickEvidence();
+        var later = new ButtonGesture(Gesture.Down with { Time = 8000 }, Gesture.Up with { Time = 8010 });
+        evidence.Press(Gesture.Down, false);
+        evidence.Release(Gesture.Up, false);
+        evidence.Press(later.Down, true);
+        evidence.Release(later.Up, true);
+
+        Assert.Equal(GuardInputSource.Mouse, evidence.Consume(Gesture));
+        Assert.Equal(GuardInputSource.Synthetic, evidence.Consume(later));
+    }
+
+    [Fact]
+    public void IdenticalNativeStampsAreAmbiguousAndCannotBeReused()
+    {
+        var evidence = new ClickEvidence();
+        evidence.Press(Gesture.Down, false);
+        evidence.Release(Gesture.Up, false);
+        evidence.Press(Gesture.Down, true);
+        evidence.Release(Gesture.Up, true);
+        Assert.Equal(GuardInputSource.Unavailable, evidence.Consume(Gesture));
+        Assert.Equal(GuardInputSource.Unavailable, evidence.Consume(Gesture));
+    }
+
+    [Fact]
     public void Legacy_settings_cannot_downgrade_source_check()
     {
         var settings = JsonSerializer.Deserialize<IncomingCallSettings>(

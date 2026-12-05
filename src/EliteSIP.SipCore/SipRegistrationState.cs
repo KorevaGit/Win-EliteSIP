@@ -20,7 +20,10 @@ public abstract record SipRegistrationState
     /// будет: так выглядит закрытый насовсем канал. Обещать «повтор через N с»
     /// в этом состоянии значило бы обещать то, что не сбудется.
     /// </summary>
-    public sealed record Failed(string Reason, DateTimeOffset? RetryAt) : SipRegistrationState;
+    public sealed record Failed(string Reason, DateTimeOffset? RetryAt) : SipRegistrationState
+    {
+        public bool AuthenticationRejected { get; init; }
+    }
 
     public bool IsRegistered => this is Registered;
 }

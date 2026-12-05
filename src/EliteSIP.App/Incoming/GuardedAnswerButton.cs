@@ -68,32 +68,36 @@ public sealed class GuardedAnswerButton : Button
 
 internal sealed class ClickEvidence
 {
+    private const int Capacity = 16;
+    private readonly Queue<(ButtonGesture Gesture, bool Injected)> _completed = new(Capacity);
     private (ButtonStamp Stamp, bool Injected)? _down;
-    private (ButtonStamp Stamp, bool Injected)? _up;
 
-    public void Press(ButtonStamp stamp, bool injected)
-    {
-        _down = (stamp, injected);
-        _up = null;
-    }
+    public void Press(ButtonStamp stamp, bool injected) => _down = (stamp, injected);
 
     public void Release(ButtonStamp stamp, bool injected)
     {
-        if (_up.HasValue) { _down = null; }
-        _up = (stamp, injected);
+        if (_down is not { } down) { return; }
+        _down = null;
+        if (_completed.Count == Capacity) { _completed.Dequeue(); }
+        _completed.Enqueue((new ButtonGesture(down.Stamp, stamp), down.Injected || injected));
     }
 
     public GuardInputSource Consume(ButtonGesture? gesture)
     {
-        var down = _down;
-        var up = _up;
-        _down = null;
-        _up = null;
-        if (gesture is not { } click || down is not { } d || up is not { } u
-            || click.Down != d.Stamp || click.Up != u.Stamp)
+        if (gesture is { } click)
         {
-            return GuardInputSource.Unavailable;
+            while (_completed.TryDequeue(out var pair))
+            {
+                if (pair.Gesture != click) { continue; }
+                // Coordinates and native timestamps can collide. An ambiguous
+                // match cannot authorize the click, and neither pair can be reused.
+                if (_completed.Any(other => other.Gesture == click)) { break; }
+                return pair.Injected ? GuardInputSource.Synthetic : GuardInputSource.Mouse;
+            }
         }
-        return d.Injected || u.Injected ? GuardInputSource.Synthetic : GuardInputSource.Mouse;
+
+        _completed.Clear();
+        _down = null;
+        return GuardInputSource.Unavailable;
     }
 }

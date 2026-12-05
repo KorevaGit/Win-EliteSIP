@@ -52,7 +52,7 @@
   </data>
   <data name="PanelYourNumber" xml:space="preserve"><value>ВАШ НОМЕР</value></data>
   <data name="StatusAudioStarting" xml:space="preserve"><value>Подключаем звук…</value></data>
-  <data name="StatusMicUnavailable" xml:space="preserve"><value>Микрофон недоступен — собеседника слышно, вас нет</value></data>
+  <data name="StatusMicUnavailable" xml:space="preserve"><value>Собеседника слышно, вас — нет</value></data>
   <data name="PanelSettings" xml:space="preserve">
     <value>Настройки</value>
   </data>
@@ -822,13 +822,13 @@
     <value>Показать все дни</value>
   </data>
   <data name="TroubleNoAccount" xml:space="preserve">
-    <value>Профиль не настроен</value>
+    <value>Настройте SIP-профиль</value>
   </data>
   <data name="TroubleNoPassword" xml:space="preserve">
-    <value>Пароль не читается</value>
+    <value>Введите SIP-пароль заново</value>
   </data>
   <data name="TroubleNoMediaAddress" xml:space="preserve">
-    <value>Сервер не сообщил адрес</value>
+    <value>Не удалось подключить звук звонка</value>
   </data>
   <data name="TroubleChannelClosed" xml:space="preserve">
     <value>Нет связи с АТС</value>
@@ -1127,15 +1127,6 @@
   <data name="UpdatesDownloadFailed" xml:space="preserve">
     <value>установщик не скачался</value>
   </data>
-  <data name="UpdateOfferTitle" xml:space="preserve">
-    <value>Обновить до {0}?</value>
-  </data>
-  <data name="UpdateOfferBody" xml:space="preserve">
-    <value>Обновление уже скачано и проверено — установка займёт несколько секунд, приложение запустится само. Отложить не страшно: напоминание вернётся через полчаса.</value>
-  </data>
-  <data name="UpdateOfferInstall" xml:space="preserve">
-    <value>Обновить</value>
-  </data>
   <data name="AdminDiagnosticsCheckUpdates" xml:space="preserve">
     <value>Проверить обновления сейчас</value>
   </data>
@@ -1278,13 +1269,13 @@
     <value>Трубка будет сниматься на любой входящий, даже если за рабочим местом никого нет.</value>
   </data>
   <data name="StatusConnecting" xml:space="preserve">
-    <value>Подключаюсь…</value>
+    <value>Подключаемся к АТС…</value>
   </data>
   <data name="StatusReconnecting" xml:space="preserve">
-    <value>Переподключаюсь…</value>
+    <value>Подключаемся к АТС…</value>
   </data>
   <data name="StatusFixingNetwork" xml:space="preserve">
-    <value>Правлю сеть…</value>
+    <value>Восстанавливаем связь…</value>
   </data>
   <data name="StatusSwitchingNumber" xml:space="preserve">
     <value>Меняю номер…</value>
@@ -1293,53 +1284,53 @@
     <value>Отключаюсь…</value>
   </data>
   <data name="StatusWaitingServer" xml:space="preserve">
-    <value>Жду ответа сервера…</value>
+    <value>Ждём ответа АТС…</value>
   </data>
   <data name="StatusAudioRestarting" xml:space="preserve">
-    <value>Перезапускаю звук…</value>
+    <value>Восстанавливаем звук…</value>
   </data>
   <data name="StatusAudioLost" xml:space="preserve">
     <value>Звук пропал</value>
   </data>
   <data name="StatusMicSilent" xml:space="preserve">
-    <value>Микрофон молчит</value>
+    <value>Проверьте, включён ли микрофон</value>
   </data>
   <data name="StatusAudioFallback" xml:space="preserve">
-    <value>Гарнитура не отвечает — звук идёт через колонки и микрофон компьютера</value>
+    <value>Звук переключён на колонки</value>
   </data>
   <data name="StatusAudioRecovering" xml:space="preserve">
-    <value>Гарнитура не отвечает, восстанавливаем звук…</value>
+    <value>Восстанавливаем звук…</value>
   </data>
   <data name="StatusAudioRecoveringOnHold" xml:space="preserve">
-    <value>Гарнитура не отвечает — клиент на удержании, восстанавливаем звук</value>
+    <value>Звонок на удержании. Восстанавливаем звук…</value>
   </data>
   <data name="StatusAudioRecoveryRerouting" xml:space="preserve">
-    <value>Восстанавливаем звук… Новые звонки направляются коллегам</value>
+    <value>Восстанавливаем звук. Вы временно заняты</value>
   </data>
-  <data name="StatusAudioResumingCall" xml:space="preserve"><value>Звук восстановлен. Снимаем звонок с удержания…</value></data>
+  <data name="StatusAudioResumingCall" xml:space="preserve"><value>Звук вернулся. Возвращаем звонок…</value></data>
   <data name="StatusAudioRecoveryDone" xml:space="preserve">
-    <value>Готово. Звук восстановлен</value>
+    <value>Звук восстановлен</value>
   </data>
   <data name="StatusAudioRecoveryFailed" xml:space="preserve">
-    <value>Не удалось восстановить звук. Переподключите гарнитуру</value>
+    <value>Переподключите гарнитуру</value>
   </data>
   <data name="SettingsAudioRecovery" xml:space="preserve"><value>Восстановление звука</value></data>
   <data name="SettingsRejectDuringAudioRecovery" xml:space="preserve"><value>Направлять новые звонки коллегам во время ремонта</value></data>
   <data name="SettingsRejectDuringAudioRecoveryNote" xml:space="preserve"><value>При восстановлении звука EliteSIP кратковременно отвечает «Занято» (SIP 486), чтобы АТС могла передать вызов другому оператору.</value></data>
   <data name="StatusMicStalled" xml:space="preserve">
-    <value>Гарнитура не передаёт звук — переподключите её</value>
+    <value>Переподключите гарнитуру</value>
   </data>
   <data name="StatusNoInbound" xml:space="preserve">
-    <value>Нет звука собеседника</value>
+    <value>Голос собеседника не поступает</value>
   </data>
   <data name="StatusInboundStalled" xml:space="preserve">
-    <value>Собеседник пропал</value>
+    <value>Звук собеседника прервался</value>
   </data>
   <data name="StatusPoorNetwork" xml:space="preserve">
-    <value>Плохая связь</value>
+    <value>Связь нестабильна</value>
   </data>
   <data name="StatusMediaNetworkError" xml:space="preserve">
-    <value>Сбой сети звука</value>
+    <value>Сбой передачи звука</value>
   </data>
   <data name="WindowMinimize" xml:space="preserve"><value>Свернуть</value></data>
   <data name="WindowMaximize" xml:space="preserve"><value>Развернуть / восстановить</value></data>
@@ -1464,7 +1455,6 @@
   <data name="WizardThemeLive" xml:space="preserve"><value>Тема применяется сразу</value></data>
   <data name="UpdateLater" xml:space="preserve"><value>Отложить</value></data>
   <data name="UpdateNoNotes" xml:space="preserve"><value>Описание изменений для этого выпуска не добавлено.</value></data>
-  <data name="UpdateOfferHeading" xml:space="preserve"><value>Доступно обновление</value></data>
   <data name="UpdateReminderShort" xml:space="preserve"><value>Напомним через 4 часа</value></data>
   <data name="UpdateWhatsNew" xml:space="preserve"><value>Что нового</value></data>
   <data name="SupportLogsCollecting" xml:space="preserve"><value>Собираем журнал и сведения об устройствах…</value></data>
@@ -1522,4 +1512,12 @@
   <data name="AdminCategoryInternational" xml:space="preserve"><value>Международный</value></data>
   <data name="AdminCategoryHidden" xml:space="preserve"><value>Скрытый</value></data>
   <data name="AdminCategoryOther" xml:space="preserve"><value>Прочее</value></data>
+  <data name="UpdateBubbleVersion" xml:space="preserve"><value>Обновление {0}</value></data>
+  <data name="UpdateDismissForHour" xml:space="preserve"><value>Скрыть на час</value></data>
+  <data name="UpdateBubbleInstall" xml:space="preserve"><value>Установить</value></data>
+  <data name="TroubleRegistrationAuth" xml:space="preserve"><value>АТС отклонила данные входа</value></data>
+  <data name="TroubleRegistrationFailed" xml:space="preserve"><value>Не удалось подключиться к АТС</value></data>
+  <data name="SettingsAudioBackend" xml:space="preserve"><value>Аудиорежим</value></data>
+  <data name="SettingsAudioBackendQuestion" xml:space="preserve"><value>Сменить аудиорежим?</value></data>
+  <data name="SettingsAudioBackendQuestionBody" xml:space="preserve"><value>Новый режим вступит в силу после перезапуска EliteSIP.</value></data>
 </root>

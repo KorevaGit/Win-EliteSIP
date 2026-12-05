@@ -38,6 +38,7 @@ public partial class PanelWindow : Window
         UpdateRows();
         TransferPopup.CustomPopupPlacementCallback = BelowKey(TransferPopup);
         ConfirmPopup.CustomPopupPlacementCallback = BelowKey(ConfirmPopup);
+        ProfileUpdatePopup.CustomPopupPlacementCallback = PlaceUpdateAboveProfile;
 
         // Такт разговора: ровно раз в секунду и только пока панель на экране.
         // `DispatcherTimer`, а не таймер из пула, потому что он толкает
@@ -54,7 +55,10 @@ public partial class PanelWindow : Window
         _microphoneMeter = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
         _microphoneMeter.Tick += (_, _) => CallMicrophoneMeter.Level = ReadMicrophoneLevel?.Invoke() ?? 0;
         CallMicrophoneMeter.IsVisibleChanged += (_, _) => UpdateMicrophoneMeter();
-        StateChanged += (_, _) => UpdateMicrophoneMeter();
+        StateChanged += (_, _) => { UpdateMicrophoneMeter(); RefreshUpdateOffer(); };
+        IsVisibleChanged += (_, _) => RefreshUpdateOffer();
+        Activated += (_, _) => RefreshUpdateOffer();
+        Deactivated += (_, _) => RefreshUpdateOffer();
     }
 
     public PanelViewModel Model { get; }
@@ -657,6 +661,45 @@ public partial class PanelWindow : Window
         Top = _bottomEdge - sizeInfo.NewSize.Height;
         KeepOnScreen();
     }
+
+    private Version? _profileUpdateVersion;
+
+    internal Action? InstallUpdate { get; set; }
+    internal Action? DismissUpdate { get; set; }
+
+    internal void SetUpdateOffer(Version? version)
+    {
+        _profileUpdateVersion = version;
+        if (version is not null)
+        {
+            ProfileUpdateVersion.Text = version.ToString(3);
+            System.Windows.Automation.AutomationProperties.SetName(ProfileUpdateVersion,
+                Strings.Format("UpdateBubbleVersion", ProfileUpdateVersion.Text));
+        }
+        RefreshUpdateOffer();
+    }
+
+    private CustomPopupPlacement[] PlaceUpdateAboveProfile(Size popup, Size target, Point offset)
+    {
+        double x = (target.Width - popup.Width) / 2;
+        if (Content is FrameworkElement root && root.ActualWidth >= popup.Width)
+        {
+            double left = ProfilePill.TranslatePoint(default, root).X;
+            x = Math.Clamp(x, -left, root.ActualWidth - left - popup.Width);
+        }
+
+        // Компенсируем сдвиг у края: кончик остаётся над центром пилюли.
+        ProfileUpdateArrow.Margin = new Thickness(
+            Math.Max(0, target.Width / 2 - x - 8 - ProfileUpdateArrow.Width / 2), -1, 0, 0);
+        return [new CustomPopupPlacement(new Point(x, -popup.Height), PopupPrimaryAxis.Horizontal)];
+    }
+
+    private void RefreshUpdateOffer() => ProfileUpdatePopup.IsOpen =
+        _profileUpdateVersion is not null && IsVisible && IsActive && WindowState != WindowState.Minimized;
+
+    private void OnInstallProfileUpdate(object sender, RoutedEventArgs e) => InstallUpdate?.Invoke();
+
+    private void OnDismissProfileUpdate(object sender, RoutedEventArgs e) => DismissUpdate?.Invoke();
 
     protected override void OnStateChanged(EventArgs e)
     {

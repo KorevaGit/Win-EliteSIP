@@ -243,6 +243,53 @@
         </Grid></Grid>
       </Button>
 
+      <Popup x:Name="ProfileUpdatePopup" PlacementTarget="{Binding ElementName=ProfilePill}" Placement="Custom"
+             AllowsTransparency="True" StaysOpen="True" PopupAnimation="Fade">
+        <StackPanel>
+          <StackPanel Margin="8,7,8,0">
+          <Grid>
+            <Border CornerRadius="{StaticResource PanelCornerRadius}" Background="{DynamicResource PanelControlBrush}" Opacity="0.93" Effect="{StaticResource PanelShadow}" />
+            <Border Padding="8,4,5,4" CornerRadius="{StaticResource PanelCornerRadius}" BorderBrush="{DynamicResource PanelEdgeBrush}" BorderThickness="0,1,0,0">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="19" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="ProfileUpdateVersion" VerticalAlignment="Center" FontSize="11"
+                           FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                <Button Grid.Column="1" Height="24" MinWidth="76" Padding="8,0" Margin="8,0,3,0"
+                        Style="{StaticResource PanelCallButtonStyle}" Click="OnInstallProfileUpdate">
+                  <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="White" Text="{res:Loc UpdateBubbleInstall}" />
+                </Button>
+                <Button Grid.Column="2" Width="19" Height="20" Padding="0"
+                        ToolTip="{res:Loc UpdateDismissForHour}" AutomationProperties.Name="{res:Loc UpdateDismissForHour}"
+                        Click="OnDismissProfileUpdate">
+                  <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource PanelSurfaceButtonStyle}">
+                      <Setter Property="Visibility" Value="Hidden" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Grid}}" Value="True">
+                          <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=Grid}}" Value="True">
+                          <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Button.Style>
+                  <TextBlock Text="×" FontSize="13" />
+                </Button>
+              </Grid>
+            </Border>
+          </Grid>
+          <Path x:Name="ProfileUpdateArrow" Data="M0,0 L8,8 L16,0 Z" Width="16" Height="8" HorizontalAlignment="Left"
+                Margin="78,-1,0,0" Stretch="Fill" Opacity="0.93" Fill="{DynamicResource PanelControlBrush}" />
+          </StackPanel>
+        </StackPanel>
+      </Popup>
+
       <!--
           Слот беды. Пустует почти весь день, и это правильно: место здесь
           занято не текстом, а его возможностью — появление надписи не должно
