@@ -44,7 +44,7 @@ public sealed class OutcomeTextConverter : IValueConverter
         => throw new NotSupportedException();
 }
 
-/// <summary>Время и дата в строке: <c>15:57 06.08.2026</c>.</summary>
+/// <summary>Время и дата в строке: <c>15:57:42 06.08.2026</c>.</summary>
 ///
 /// <remarks>
 /// Полная дата в каждой строке — при том, что день написан и в заголовке
@@ -57,9 +57,9 @@ public sealed class CallStampConverter : IValueConverter
         => value is DateTimeOffset moment
             ? moment.ToLocalTime().ToString((parameter as string) switch
             {
-                "time" => "HH:mm",
+                "time" => "HH:mm:ss",
                 "date" => "dd.MM.yyyy",
-                _ => "HH:mm dd.MM.yyyy",
+                _ => "HH:mm:ss dd.MM.yyyy",
             }, culture)
             : string.Empty;
 

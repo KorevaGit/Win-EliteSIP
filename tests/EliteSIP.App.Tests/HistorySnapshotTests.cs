@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Windows.Media.Imaging;
 using EliteSIP.App.History;
@@ -8,6 +9,19 @@ namespace EliteSIP.App.Tests;
 
 public sealed class HistorySnapshotTests
 {
+    [Fact]
+    public void Время_звонка_в_истории_включает_секунды()
+    {
+        var moment = new DateTimeOffset(2026, 12, 8, 15, 57, 42, TimeSpan.Zero);
+        var culture = CultureInfo.InvariantCulture;
+        var converter = new CallStampConverter();
+        var local = moment.ToLocalTime();
+
+        Assert.Equal(local.ToString("HH:mm:ss", culture), converter.Convert(moment, typeof(string), "time", culture));
+        Assert.Equal(local.ToString("dd.MM.yyyy", culture), converter.Convert(moment, typeof(string), "date", culture));
+        Assert.Equal(local.ToString("HH:mm:ss dd.MM.yyyy", culture), converter.Convert(moment, typeof(string), null, culture));
+    }
+
     [Theory]
     [InlineData(Appearance.Light)]
     [InlineData(Appearance.Dark)]
