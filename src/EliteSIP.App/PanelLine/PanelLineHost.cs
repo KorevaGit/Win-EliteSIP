@@ -487,6 +487,11 @@ internal sealed class PanelLineHost : IDisposable
             AnnounceNumber?.Invoke(number);
         }
 
+        if (_settings.Panel.ApplyRenderingAssignment())
+        {
+            _log($"Spark: назначена отрисовка {_settings.Panel.SelectedRendering}");
+        }
+
         if (!ApplyAudioBackend() && change.RegistrationChanged)
         {
             Reregister?.Invoke("конфигурация из Spark");

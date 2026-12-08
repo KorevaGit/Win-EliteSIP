@@ -143,6 +143,12 @@ public sealed record MachineConfig
                 .Append(Desktop.AudioAssignmentId).Append('\n');
         }
 
+        if (Desktop is { Rendering: { } rendering })
+        {
+            text.Append("rendering ").Append(rendering).Append('\t')
+                .Append(Desktop.RenderingAssignmentId).Append('\n');
+        }
+
         if (Desktop?.Wallpaper is { } wallpaper)
         {
             text.Append("wallpaper ").Append(wallpaper).Append('\n');

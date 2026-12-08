@@ -46,6 +46,7 @@ public partial class App : Application, IDisposable
     private PanelLineHost? _panelLine;
     private UpdateService? _updates;
     private SingleInstance? _instance;
+    private string[] _launchArgs = [];
     private ResponsivenessWatch? _responsiveness;
 
     /// <summary>Решает, переживать ли непойманное исключение интерфейса.</summary>
@@ -83,9 +84,11 @@ public partial class App : Application, IDisposable
 
         // WPF selects hardware acceleration when available and falls back to
         // software itself. Forcing CPU rendering penalizes live resize and
-        // shadows even with a plain background. Keep an explicit diagnostic fallback.
-        System.Windows.Media.RenderOptions.ProcessRenderMode = e.Args.Contains("--software-rendering")
-            ? System.Windows.Interop.RenderMode.SoftwareOnly : System.Windows.Interop.RenderMode.Default;
+        // shadows even with a plain background, so CPU rendering is chosen only
+        // for drivers known to break WPF, or by Spark, the user or a launch key.
+        // Settings are not read yet: the splash gets the automatic choice.
+        _launchArgs = e.Args;
+        RenderingPolicy.Apply(null, _launchArgs);
 
         base.OnStartup(e);
         // InitializeComponent has loaded the icon dictionaries before a WPF
@@ -228,7 +231,14 @@ public partial class App : Application, IDisposable
         SystemCaption.Watch(() => _appearance!.IsDark);
         _appearance.Apply();
         Mark("настройки и палитра");
-        Log($"отрисовка: {System.Windows.Media.RenderOptions.ProcessRenderMode}; WPF tier={System.Windows.Media.RenderCapability.Tier >> 16}");
+        _settings.Panel.ApplyRenderingAssignment();
+        Log(RenderingPolicy.Describe(_settings.Panel.SelectedRendering, RenderingPolicy.Apply(_settings.Panel.SelectedRendering, _launchArgs)));
+        _settings.Panel.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName != nameof(PanelSettings.SelectedRendering)) { return; }
+            Dispatcher.BeginInvoke(() => Log(RenderingPolicy.Describe(_settings.Panel.SelectedRendering,
+                RenderingPolicy.Apply(_settings.Panel.SelectedRendering, _launchArgs))));
+        };
 
         // Решение о мастере пишется в журнал до мастера, а не после.
         //

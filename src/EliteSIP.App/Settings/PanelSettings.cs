@@ -79,6 +79,54 @@ public sealed class PanelSettings : Observable
         return false;
     }
 
+    /// <summary>Отрисовка, назначенная этому рабочему месту в Spark.</summary>
+    public string? WorkplaceRendering { get; set; }
+    public string? WorkplaceRenderingAssignmentId { get; set; }
+    public string? LastRenderingAssignment { get; set; }
+
+    private string? _rendering;
+
+    /// <summary>Выбор на машине: <c>auto</c>, <c>hardware</c> или <c>software</c>.</summary>
+    public string? Rendering
+    {
+        get => _rendering;
+        set
+        {
+            if (_rendering != value)
+            {
+                Set(ref _rendering, value);
+                NotifyChanged(nameof(SelectedRendering));
+            }
+        }
+    }
+
+    [JsonIgnore]
+    public string SelectedRendering => EliteSIP.PanelLink.DesktopPolicy.ValidRendering(Rendering) ?? "auto";
+
+    /// <summary>Переносит назначение Spark в выбор машины — один раз на назначение.</summary>
+    ///
+    /// <remarks>
+    /// Местная правка после назначения остаётся в силе, пока Spark не выдаст
+    /// новое назначение: тогда оно снова перекрывает её.
+    /// </remarks>
+    internal bool ApplyRenderingAssignment()
+    {
+        if (Mode != PanelMode.Managed) { return false; }
+        var rendering = EliteSIP.PanelLink.DesktopPolicy.ValidRendering(WorkplaceRendering);
+        var assignment = rendering is null ? null : $"workplace:{rendering}:{WorkplaceRenderingAssignmentId}";
+        if (assignment == LastRenderingAssignment) { return false; }
+
+        LastRenderingAssignment = assignment;
+        if (rendering is not null && rendering != SelectedRendering)
+        {
+            Rendering = rendering;
+            return true;
+        }
+
+        NotifyChanged(nameof(LastRenderingAssignment));
+        return false;
+    }
+
     internal string? EffectiveWallpaper => Mode == PanelMode.Managed
         ? WorkplaceWallpaper ?? PresetWallpaper : null;
 

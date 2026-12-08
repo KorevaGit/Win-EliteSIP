@@ -1,4 +1,4 @@
-using EliteSIP.App.Settings;
+﻿using EliteSIP.App.Settings;
 using EliteSIP.PanelLink;
 
 namespace EliteSIP.App.Tests;
@@ -95,5 +95,51 @@ public sealed class SparkDesktopSettingsTests
         Assert.Equal("remove", DesktopPolicy.ValidWallpaper("remove"));
         Assert.Equal("wmme", DesktopPolicy.ValidBackend("wmme"));
         Assert.Equal(new string('b', 64), DesktopPolicy.ValidWallpaper(new string('b', 64)));
+    }
+    [Fact]
+    public void SparkRenderingIsAppliedOnceAndLocalChoiceLastsUntilReassigned()
+    {
+        var settings = new PanelSettings { Mode = PanelMode.Managed, WorkplaceRendering = "software", WorkplaceRenderingAssignmentId = "r-1" };
+        Assert.Equal("auto", settings.SelectedRendering);
+        Assert.True(settings.ApplyRenderingAssignment());
+        Assert.Equal("software", settings.SelectedRendering);
+
+        settings.Rendering = "hardware";
+        Assert.False(settings.ApplyRenderingAssignment());
+        Assert.Equal("hardware", settings.SelectedRendering);
+
+        settings.WorkplaceRenderingAssignmentId = "r-2";
+        Assert.True(settings.ApplyRenderingAssignment());
+        Assert.Equal("software", settings.SelectedRendering);
+
+        settings.Mode = PanelMode.Manual;
+        settings.WorkplaceRendering = "hardware";
+        settings.WorkplaceRenderingAssignmentId = "r-3";
+        Assert.False(settings.ApplyRenderingAssignment());
+        Assert.Equal("software", settings.SelectedRendering);
+    }
+
+    [Fact]
+    public void ReassigningRenderingChangesTheConfigFingerprint()
+    {
+        var config = new MachineConfig { InstallationID = "machine", Revision = 1,
+            Desktop = new DesktopPolicy(null, null, Rendering: "software", RenderingAssignmentId: "r-1") };
+        Assert.NotEqual(config.Fingerprint(), (config with { Desktop = config.Desktop! with { RenderingAssignmentId = "r-2" } }).Fingerprint());
+        Assert.Null(DesktopPolicy.ValidRendering("gpu"));
+        Assert.Equal("hardware", DesktopPolicy.ValidRendering("hardware"));
+    }
+
+    [Theory]
+    [InlineData("auto", "PCI_VEN_1002&DEV_1638", new string[0], System.Windows.Interop.RenderMode.SoftwareOnly)]
+    [InlineData("auto", "PCI_VEN_8086&DEV_9BC4", new string[0], System.Windows.Interop.RenderMode.Default)]
+    [InlineData(null, null, new string[0], System.Windows.Interop.RenderMode.Default)]
+    [InlineData("hardware", "PCI_VEN_1002&DEV_1638", new string[0], System.Windows.Interop.RenderMode.Default)]
+    [InlineData("software", "PCI_VEN_8086&DEV_9BC4", new string[0], System.Windows.Interop.RenderMode.SoftwareOnly)]
+    [InlineData("software", "PCI_VEN_8086&DEV_9BC4", new[] { "--hardware-rendering" }, System.Windows.Interop.RenderMode.Default)]
+    [InlineData("hardware", "PCI_VEN_8086&DEV_9BC4", new[] { "--software-rendering" }, System.Windows.Interop.RenderMode.SoftwareOnly)]
+    public void RenderingFollowsChoiceKeysAndGraphicsVendor(string? choice, string? deviceId, string[] args, System.Windows.Interop.RenderMode expected)
+    {
+        var adapter = deviceId is null ? null : new EliteSIP.App.Theme.DisplayAdapter("GPU", deviceId, "1.0");
+        Assert.Equal(expected, EliteSIP.App.Theme.RenderingPolicy.Resolve(choice, args, adapter));
     }
 }

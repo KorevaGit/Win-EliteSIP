@@ -67,6 +67,7 @@ internal static class SupportSnapshot
             text.AppendLine(CultureInfo.InvariantCulture, $"архитектура ОС: {RuntimeInformation.OSArchitecture}; процесса: {RuntimeInformation.ProcessArchitecture}; {RuntimeInformation.FrameworkDescription}");
             text.AppendLine(CultureInfo.InvariantCulture, $"производитель: {ReadRegistry(@"HARDWARE\DESCRIPTION\System\BIOS", "SystemManufacturer")}; модель: {ReadRegistry(@"HARDWARE\DESCRIPTION\System\BIOS", "SystemProductName")}");
             text.AppendLine(CultureInfo.InvariantCulture, $"CPU: {ReadRegistry(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString")}; логических процессоров: {Environment.ProcessorCount}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"видео: {Theme.RenderingPolicy.PrimaryAdapter?.ToString() ?? "не определено"}; отрисовка: {System.Windows.Media.RenderOptions.ProcessRenderMode} (выбор: {settings.Panel.SelectedRendering})");
             if (GetPhysicallyInstalledSystemMemory(out var ram)) { text.AppendLine(CultureInfo.InvariantCulture, $"RAM: {ram / 1024} МБ"); }
             text.AppendLine(CultureInfo.InvariantCulture, $"ОС работает: {TimeSpan.FromMilliseconds(Environment.TickCount64)}; процесс запущен: {process.StartTime:O}; PID: {process.Id}; память процесса: {process.WorkingSet64 / 1024 / 1024} МБ");
             text.AppendLine(CultureInfo.InvariantCulture, $"программа: {Environment.ProcessPath}; настройки: {AppSettings.DefaultPath}");

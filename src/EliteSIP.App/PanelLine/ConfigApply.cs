@@ -101,6 +101,8 @@ internal static class ConfigApply
         settings.Panel.WorkplaceAudioBackend = DesktopPolicy.ValidBackend(config.Desktop?.AudioBackend);
         settings.Panel.WorkplaceAudioAssignmentId = config.Desktop?.AudioAssignmentId;
         settings.Panel.WorkplaceWallpaper = DesktopPolicy.ValidWallpaper(config.Desktop?.Wallpaper);
+        settings.Panel.WorkplaceRendering = DesktopPolicy.ValidRendering(config.Desktop?.Rendering);
+        settings.Panel.WorkplaceRenderingAssignmentId = config.Desktop?.RenderingAssignmentId;
 
         ApplyAdminPassword(settings, config.AdminPassword, adminAccess, log);
         NoteWorkFormatLock(settings, config.WorkFormatLocked && site is not null ? config.WorkFormat : string.Empty, log);

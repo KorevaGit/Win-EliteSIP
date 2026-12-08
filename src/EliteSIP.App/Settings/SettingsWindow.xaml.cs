@@ -303,6 +303,14 @@ public partial class SettingsWindow : Window
     private void OnAdministrationClick(object sender, RoutedEventArgs e)
         => AdministrationRequested?.Invoke();
 
+    private void OnRenderingSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (IsLoaded && sender is ComboBox { SelectedValue: string chosen } && chosen != Model.Settings.Panel.SelectedRendering)
+        {
+            Model.Settings.Panel.Rendering = chosen;
+        }
+    }
+
     private void OnAudioBackendSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!IsLoaded || sender is not ComboBox { SelectedValue: string chosen } choice ||

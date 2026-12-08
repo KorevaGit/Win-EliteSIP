@@ -1539,6 +1539,11 @@
   <data name="UpdateBubbleInstall" xml:space="preserve"><value>Install</value></data>
   <data name="TroubleRegistrationAuth" xml:space="preserve"><value>The PBX rejected your sign-in details</value></data>
   <data name="TroubleRegistrationFailed" xml:space="preserve"><value>Could not connect to the PBX</value></data>
+  <data name="SettingsRendering" xml:space="preserve"><value>Window rendering</value></data>
+  <data name="SettingsRenderingAuto" xml:space="preserve"><value>Auto</value></data>
+  <data name="SettingsRenderingHardware" xml:space="preserve"><value>Graphics card</value></data>
+  <data name="SettingsRenderingSoftware" xml:space="preserve"><value>Processor</value></data>
+  <data name="SettingsRenderingNote" xml:space="preserve"><value>Auto uses the processor on AMD Radeon graphics, where windows get black patches, and the graphics card elsewhere. Spark can assign a mode to this workplace; the choice here lasts until the next assignment.</value></data>
   <data name="SettingsAudioBackend" xml:space="preserve"><value>Audio mode</value></data>
   <data name="SettingsAudioBackendQuestion" xml:space="preserve"><value>Change audio mode?</value></data>
   <data name="SettingsAudioBackendQuestionBody" xml:space="preserve"><value>The new mode takes effect after EliteSIP restarts.</value></data>

@@ -536,6 +536,23 @@
                     <TextBlock Text="{res:Loc SettingsRestartRequired}" Margin="6,0,0,0" FontSize="11" Foreground="{DynamicResource SettingsWarningBrush}" VerticalAlignment="Center" />
                   </StackPanel>
                 </Grid>
+                <Grid MinHeight="55">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="145" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <theme:Icon Glyph="settings.monitor" Size="18" VerticalAlignment="Center" />
+                    <TextBlock Text="{res:Loc SettingsRendering}" Margin="7,0,0,0" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <ComboBox x:Name="RenderingChoice" HorizontalAlignment="Stretch" Width="145" Grid.Column="1" SelectedValuePath="Tag"
+                            SelectedValue="{Binding Settings.Panel.SelectedRendering, Mode=OneWay}" SelectionChanged="OnRenderingSelectionChanged">
+                    <ComboBoxItem Tag="auto" Content="{res:Loc SettingsRenderingAuto}" />
+                    <ComboBoxItem Tag="hardware" Content="{res:Loc SettingsRenderingHardware}" />
+                    <ComboBoxItem Tag="software" Content="{res:Loc SettingsRenderingSoftware}" />
+                  </ComboBox>
+                </Grid>
+                <theme:SettingsNote Text="{res:Loc SettingsRenderingNote}" />
               </theme:SettingsSection>
               <theme:SettingsSection Header="{res:Loc AppearanceBackground}" Tag="settings.image">
                 <Grid Margin="0,4,0,10">

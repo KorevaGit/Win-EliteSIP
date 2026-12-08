@@ -1517,6 +1517,11 @@
   <data name="UpdateBubbleInstall" xml:space="preserve"><value>Установить</value></data>
   <data name="TroubleRegistrationAuth" xml:space="preserve"><value>АТС отклонила данные входа</value></data>
   <data name="TroubleRegistrationFailed" xml:space="preserve"><value>Не удалось подключиться к АТС</value></data>
+  <data name="SettingsRendering" xml:space="preserve"><value>Отрисовка окон</value></data>
+  <data name="SettingsRenderingAuto" xml:space="preserve"><value>Авто</value></data>
+  <data name="SettingsRenderingHardware" xml:space="preserve"><value>Видеокарта</value></data>
+  <data name="SettingsRenderingSoftware" xml:space="preserve"><value>Процессор</value></data>
+  <data name="SettingsRenderingNote" xml:space="preserve"><value>«Авто» рисует процессором на видеокартах AMD Radeon, где окна покрываются чёрными пятнами, и видеокартой на остальных. Spark может назначить режим рабочему месту; выбор здесь действует до следующего назначения.</value></data>
   <data name="SettingsAudioBackend" xml:space="preserve"><value>Аудиорежим</value></data>
   <data name="SettingsAudioBackendQuestion" xml:space="preserve"><value>Сменить аудиорежим?</value></data>
   <data name="SettingsAudioBackendQuestionBody" xml:space="preserve"><value>Новый режим вступит в силу после перезапуска EliteSIP.</value></data>
