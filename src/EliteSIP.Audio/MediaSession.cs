@@ -1558,6 +1558,7 @@ public sealed class MediaSession : IDisposable
     {
         _bus.Claim(_token, _audioConfiguration, MakeHandlers(), cancellationToken);
         _ownsAudio = true;
+        EliteMicCallSignal.Shared.Hold(this);
     }
 
     private void ReleaseAudio()
@@ -1566,6 +1567,7 @@ public sealed class MediaSession : IDisposable
         // считать звук своим, потом отпускать шину.
         _ownsAudio = false;
         _bus.Release(_token);
+        EliteMicCallSignal.Shared.Release(this);
     }
 
     private DtmfTiming EffectiveTiming(DtmfTiming? requested)
